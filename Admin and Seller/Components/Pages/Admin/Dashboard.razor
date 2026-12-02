@@ -1,0 +1,5 @@
+@page "/admin/dashboard"
+@layout AdminLayout
+@inject DemoDataService Data
+
+<div class="page-heading"><div class="eyebrow">PLATFORM OVERVIEW</div><h1>Admin Dashboard</h1></div><div class="stats"><div class="stat"><span>Total orders</span><strong>@Data.Orders.Count</strong></div><div class="stat"><span>Users</span><strong>@Data.Buyers.Count</strong></div><div class="stat"><span>Seller applications</span><strong>@Data.Sellers.Count</strong></div><div class="stat"><span>Gross sales</span><strong>₱@Data.Sales.ToString("N2")</strong></div></div><section class="panel"><h2>Admin shortcuts</h2><div class="actions"><a href="/admin/approvals">Review seller applications</a><a href="/admin/products">Moderate listings</a><a href="/admin/users">Manage user accounts</a><a href="/admin/categories-delivery">Manage delivery rates</a></div></section>

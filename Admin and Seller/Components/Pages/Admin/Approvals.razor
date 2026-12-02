@@ -1,0 +1,6 @@
+@page "/admin/approvals"
+@layout AdminLayout
+@inject DemoDataService Data
+
+<div class="page-heading"><div class="eyebrow">SELLER VERIFICATION</div><h1>Seller Approvals</h1></div><section class="panel table-wrap"><table><thead><tr><th>Farm</th><th>Owner</th><th>Location</th><th>Contact</th><th>Status</th><th>Review</th></tr></thead><tbody>@foreach(var s in Data.Sellers){<tr><td>@s.FarmName<small>@s.Description</small></td><td>@s.Owner</td><td>@s.Location</td><td>@s.Contact</td><td>@s.Status</td><td><button @onclick="()=>Review(s,true)">Approve</button> <button class="secondary" @onclick="()=>Review(s,false)">Reject</button></td></tr>}</tbody></table></section>
+@code{void Review(Seller s,bool ok)=>s.Status=ok?"Approved":"Rejected";}

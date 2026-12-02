@@ -1,0 +1,5 @@
+@page "/admin/products"
+@layout AdminLayout
+@inject DemoDataService Data
+
+<div class="page-heading"><div class="eyebrow">MODERATION</div><h1>Manage Products</h1></div><section class="panel table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Action</th></tr></thead><tbody>@foreach(var p in Data.Products){<tr><td>@p.Name</td><td>@p.Category</td><td>₱@p.Price / @p.Unit</td><td>@p.Stock</td><td><button class="secondary" @onclick="()=>Data.RemoveProduct(p.Id)">Remove listing</button></td></tr>}</tbody></table></section>

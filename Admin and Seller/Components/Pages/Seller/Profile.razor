@@ -1,0 +1,6 @@
+@page "/seller/profile"
+@layout SellerLayout
+@inject DemoDataService Data
+
+<div class="page-heading"><div class="eyebrow">YOUR FARM</div><h1>Seller Profile</h1></div><section class="panel"><EditForm Model="profile" OnValidSubmit="Save"><label>Farm name</label><InputText @bind-Value="profile.FarmName"/><label>Owner / Contact person</label><InputText @bind-Value="profile.Owner"/><label>Location</label><InputText @bind-Value="profile.Location"/><label>Contact</label><InputText @bind-Value="profile.Contact"/><label>Description</label><InputTextArea @bind-Value="profile.Description"/><button type="submit">Save profile</button>@if(saved){<p class="note">Saved for this demo session.</p>}</EditForm></section>
+@code{Seller profile=new(){FarmName="Green Valley Farm",Owner="Pedro Dela Cruz",Location="New Washington, Aklan",Contact="0917 000 0001",Description="Fresh vegetables grown locally."};bool saved;void Save()=>saved=true;}

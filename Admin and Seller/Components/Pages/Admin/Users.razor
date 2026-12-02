@@ -1,0 +1,6 @@
+@page "/admin/users"
+@layout AdminLayout
+@inject DemoDataService Data
+
+<div class="page-heading"><div class="eyebrow">ACCOUNT MANAGEMENT</div><h1>Manage Users</h1></div><section class="panel table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Action</th></tr></thead><tbody>@foreach(var u in Data.Buyers){<tr><td>@u.Name</td><td>@u.Email</td><td>@u.Status</td><td><button @onclick="()=>Toggle(u)">@(u.Status=="Active"?"Suspend":"Reactivate")</button></td></tr>}</tbody></table></section>
+@code{void Toggle(BuyerAccount u)=>u.Status=u.Status=="Active"?"Suspended":"Active";}
