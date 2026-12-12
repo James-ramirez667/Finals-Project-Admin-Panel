@@ -1,3 +1,5 @@
 <Solution>
-  <Project Path="Admin and Seller/Admin and Seller.csproj" />
+  <Project Path="Admin and Seller/Admin and Seller.csproj">
+    <Deploy Solution="Debug|*" />
+  </Project>
 </Solution>

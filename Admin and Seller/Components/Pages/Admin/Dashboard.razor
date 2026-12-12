@@ -1,101 +1,57 @@
 @page "/admin/dashboard"
 @layout AdminLayout
-@inject DemoDataService Data
+@inject AdminApiService Api
 
 <PageTitle>Overview | FairField Admin</PageTitle>
 
 <header class="page-heading">
-    <div>
-        <span class="page-kicker">Marketplace overview</span>
-        <h1>Good day, Administrator</h1>
-        <p>Here is what is happening across your FairField marketplace today.</p>
-    </div>
-    <span class="page-date">@DateTime.Now.ToString("dddd, MMMM d, yyyy")</span>
+    <div><span class="page-kicker">Marketplace overview</span><h1>Marketplace overview</h1><p>Live marketplace records from the connected API.</p></div>
+    <button class="admin-btn admin-btn-secondary" @onclick="Api.LoadAllAsync" disabled="@Api.IsLoading">@(Api.IsLoading ? "Refreshing..." : "Refresh data")</button>
 </header>
 
 <section class="stats" aria-label="Marketplace summary">
-    <article class="stat">
-        <div class="stat-topline"><span>Active product listings</span><span class="stat-icon" aria-hidden="true">▤</span></div>
-        <strong>@Data.Products.Count(product => !product.IsArchived)</strong>
-        <small>Produce currently listed for buyers</small>
-    </article>
-    <article class="stat">
-        <div class="stat-topline"><span>Active sellers</span><span class="stat-icon" aria-hidden="true">♧</span></div>
-        <strong>@Data.Sellers.Count(seller => !seller.IsArchived && seller.Status == "Approved")</strong>
-        <small>Approved seller accounts</small>
-    </article>
-    <article class="stat">
-        <div class="stat-topline"><span>Active buyer accounts</span><span class="stat-icon" aria-hidden="true">♙</span></div>
-        <strong>@Data.Buyers.Count(user => !user.IsArchived && user.Status == "Active")</strong>
-        <small>Marketplace buyer accounts</small>
-    </article>
-    <article class="stat">
-        <div class="stat-topline"><span>Seller applications</span><span class="stat-icon" aria-hidden="true">✓</span></div>
-        <strong>@Data.Sellers.Count(seller => !seller.IsArchived && seller.Status == "Pending")</strong>
-        <small>Waiting for verification</small>
-    </article>
+    <article class="stat"><div class="stat-topline"><span>Active product listings</span><span class="stat-icon" aria-hidden="true">▤</span></div><strong>@Api.Products.Count(product => !product.IsArchived)</strong><small>Produce currently listed for buyers</small></article>
+    <article class="stat"><div class="stat-topline"><span>Active user accounts</span><span class="stat-icon" aria-hidden="true">♙</span></div><strong>@Api.Users.Count(user => !user.IsArchived)</strong><small>Unarchived marketplace users</small></article>
+    <article class="stat"><div class="stat-topline"><span>Total orders</span><span class="stat-icon" aria-hidden="true">▧</span></div><strong>@Api.Orders.Count</strong><small>Orders returned by the API</small></article>
+    <article class="stat"><div class="stat-topline"><span>Pending featured requests</span><span class="stat-icon" aria-hidden="true">✓</span></div><strong>@Api.Products.Count(product => !product.IsArchived && product.FeaturedRequestStatus == "Pending")</strong><small>Waiting for admin review</small></article>
 </section>
 
 <div class="admin-grid">
     <section class="panel">
-        <div class="panel-heading">
-            <div><span class="page-kicker">Seller verification</span><h2>Pending applications</h2></div>
-            <a class="panel-link" href="/admin/approvals">Review sellers →</a>
-        </div>
-        @if (PendingSellers.Any())
+        <div class="panel-heading"><div><span class="page-kicker">Order management</span><h2>Recent orders</h2></div><span class="panel-link">@Api.Orders.Count order(s)</span></div>
+        @if (RecentOrders.Any())
         {
-            <div class="admin-table-wrap">
-                <table class="admin-table">
-                    <thead><tr><th>Farm</th><th>Owner</th><th>Location</th><th>Status</th></tr></thead>
-                    <tbody>
-                        @foreach (var seller in PendingSellers)
-                        {
-                            <tr>
-                                <td><span class="cell-title">@seller.FarmName</span></td>
-                                <td>@seller.Owner</td>
-                                <td>@seller.Location</td>
-                                <td><span class="status">@seller.Status</span></td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+            <div class="admin-table-wrap"><table class="admin-table">
+                <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Status</th><th>Total</th></tr></thead>
+                <tbody>
+                    @foreach (var order in RecentOrders)
+                    {
+                        <tr @key="order.Id"><td>#@order.Id</td><td><span class="cell-title">@order.CustomerName</span><span class="cell-detail">@order.CustomerEmail</span></td><td>@order.CreatedAt.ToLocalTime().ToString("g")</td><td><span class="status">@order.OrderStatus</span></td><td>₱@order.TotalAmount.ToString("N2")</td></tr>
+                    }
+                </tbody>
+            </table></div>
         }
         else
         {
-            <div class="admin-empty">No seller applications are waiting for review.</div>
+            <div class="admin-empty">No orders were returned by the API.</div>
         }
     </section>
-
     <div>
         <section class="panel">
-            <div class="panel-heading"><div><span class="page-kicker">Action center</span><h2>Needs attention</h2></div></div>
-            <div class="attention-list">
-                @if (Data.Sellers.Any(seller => !seller.IsArchived && seller.Status == "Pending"))
-                {
-                    <a class="attention-item" href="/admin/approvals"><span class="attention-icon">✓</span><span><strong>@Data.Sellers.Count(seller => !seller.IsArchived && seller.Status == "Pending") seller applications</strong><small>Review farm details and approve eligible sellers.</small></span></a>
-                }
-                @if (Data.LowStock > 0)
-                {
-                    <a class="attention-item" href="/admin/products"><span class="attention-icon">!</span><span><strong>@Data.LowStock low-stock listings</strong><small>Review inventory with five units or fewer.</small></span></a>
-                }
-                @if (!Data.Sellers.Any(seller => !seller.IsArchived && seller.Status == "Pending") && Data.LowStock == 0)
-                {
-                    <div class="admin-empty">Everything is up to date. No items need your attention.</div>
-                }
+            <div class="panel-heading"><div><span class="page-kicker">Inventory</span><h2>Stock snapshot</h2></div><a class="panel-link" href="/admin/products">Manage →</a></div>
+            <div class="inventory-summary">
+                <div class="inventory-row"><span>Healthy stock</span><strong>@Api.Products.Count(product => !product.IsArchived && product.Stock > 5)</strong></div>
+                <div class="inventory-row"><span>Low stock (5 or fewer)</span><strong>@Api.Products.Count(product => !product.IsArchived && product.Stock <= 5)</strong></div>
+                <div class="inventory-row"><span>Archived listings</span><strong>@Api.Products.Count(product => product.IsArchived)</strong></div>
             </div>
         </section>
         <section class="panel">
-            <div class="panel-heading"><div><span class="page-kicker">Produce inventory</span><h2>Stock snapshot</h2></div><a class="panel-link" href="/admin/products">Manage →</a></div>
-            <div class="inventory-summary">
-                <div class="inventory-row"><span>Healthy stock</span><strong>@Data.Products.Count(product => !product.IsArchived && product.Stock > 5)</strong></div>
-                <div class="inventory-row"><span>Low stock (5 or fewer)</span><strong>@Data.LowStock</strong></div>
-                <div class="inventory-row"><span>Total active listings</span><strong>@Data.Products.Count(product => !product.IsArchived)</strong></div>
-            </div>
+            <div class="panel-heading"><div><span class="page-kicker">Account records</span><h2>User accounts</h2></div><a class="panel-link" href="/admin/users">Manage →</a></div>
+            <div class="inventory-summary"><div class="inventory-row"><span>Admin accounts</span><strong>@Api.Users.Count(user => user.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) && !user.IsArchived)</strong></div><div class="inventory-row"><span>Archived accounts</span><strong>@Api.Users.Count(user => user.IsArchived)</strong></div></div>
         </section>
     </div>
 </div>
 
 @code {
-    private IEnumerable<Seller> PendingSellers => Data.Sellers.Where(seller => !seller.IsArchived && seller.Status == "Pending").Take(5);
+    private IEnumerable<AdminOrderItem> RecentOrders => Api.Orders.OrderByDescending(order => order.CreatedAt).Take(8);
 }

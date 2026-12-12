@@ -1,148 +1,56 @@
 @page "/admin/approvals"
 @layout AdminLayout
-@inject DemoDataService Data
+@inject AdminApiService Api
 
-<PageTitle>Seller approvals | FairField Admin</PageTitle>
+<PageTitle>Featured approvals | FairField Admin</PageTitle>
 
 <header class="page-heading">
-    <div><span class="page-kicker">Seller verification</span><h1>Seller approvals</h1><p>Create or update seller records, review applications, and archive/restore records without permanently deleting them.</p></div>
-    <button class="admin-btn" @onclick="BeginAdd">+ Add seller</button>
+    <div><span class="page-kicker">Product moderation</span><h1>Featured product approvals</h1><p>Review featured-product requests returned by the API.</p></div>
+    <button class="admin-btn admin-btn-secondary" @onclick="Api.LoadAllAsync" disabled="@Api.IsLoading">@(Api.IsLoading ? "Refreshing..." : "Refresh")</button>
 </header>
-
-@if (showForm)
+@if (!string.IsNullOrWhiteSpace(message))
 {
-    <section class="panel">
-        <div class="panel-heading"><div><span class="page-kicker">Farm profile</span><h2>@(draft.Id == 0 ? "Create seller record" : "Edit seller record")</h2></div></div>
-        @if (!string.IsNullOrWhiteSpace(formMessage)) { <div class="admin-message admin-message-error" role="alert">@formMessage</div> }
-        <div class="admin-form-grid">
-            <div class="admin-form-field"><label class="admin-field" for="farm-name">Farm name</label><input id="farm-name" class="admin-input" @bind="draft.FarmName" /></div>
-            <div class="admin-form-field"><label class="admin-field" for="seller-owner">Owner name</label><input id="seller-owner" class="admin-input" @bind="draft.Owner" /></div>
-            <div class="admin-form-field"><label class="admin-field" for="seller-location">Location</label><input id="seller-location" class="admin-input" @bind="draft.Location" /></div>
-            <div class="admin-form-field"><label class="admin-field" for="seller-contact">Contact</label><input id="seller-contact" class="admin-input" @bind="draft.Contact" /></div>
-            <div class="admin-form-field"><label class="admin-field" for="seller-description">Farm description</label><input id="seller-description" class="admin-input" @bind="draft.Description" /></div>
-            @if (draft.Id != 0)
-            {
-                <div class="admin-form-field"><label class="admin-field" for="seller-status">Application status</label><select id="seller-status" class="admin-select" @bind="draft.Status"><option>Pending</option><option>Approved</option><option>Rejected</option></select></div>
-            }
-        </div>
-        <div class="admin-form-actions"><button class="admin-btn" @onclick="SaveSeller">Save seller</button><button class="admin-btn admin-btn-secondary" @onclick="CancelEdit">Cancel</button></div>
-    </section>
+    <div class="admin-message @(hasError ? "admin-message-error" : string.Empty)" role="@(hasError ? "alert" : "status")">@message</div>
 }
-@if (!string.IsNullOrWhiteSpace(successMessage)) { <div class="admin-message" role="status">@successMessage</div> }
 
 <section class="panel">
-    <div class="panel-heading"><div><h2>Seller records</h2><p>@Data.Sellers.Count(seller => !seller.IsArchived && seller.Status == "Pending") pending · @Data.Sellers.Count(seller => !seller.IsArchived) active · @Data.Sellers.Count(seller => seller.IsArchived) archived</p></div></div>
-    <div class="admin-toolbar">
-        <div class="admin-search"><input class="admin-input" @bind="search" placeholder="Search farms, owners, or locations" aria-label="Search seller applications" /></div>
-        <div><select class="admin-select" @bind="selectedStatus" aria-label="Filter by application status"><option value="All">All statuses</option><option value="Pending">Pending</option><option value="Approved">Approved</option><option value="Rejected">Rejected</option></select></div>
-        <div><select class="admin-select" @bind="archiveFilter" aria-label="Filter archived sellers"><option value="Active">Active sellers</option><option value="Archived">Archived sellers</option><option value="All">All sellers</option></select></div>
-    </div>
-    @if (FilteredSellers.Any())
+    <div class="panel-heading"><div><h2>Pending featured requests</h2><p>@PendingRequests.Count() waiting for review</p></div></div>
+    @if (Api.IsLoading)
     {
-        <div class="admin-table-wrap">
-            <table class="admin-table">
-                <thead><tr><th>Farm</th><th>Owner</th><th>Location</th><th>Contact</th><th>Status</th><th>Review</th></tr></thead>
-                <tbody>
-                    @foreach (var seller in FilteredSellers)
-                    {
-                        <tr @key="seller.Id">
-                            <td><span class="cell-title">@seller.FarmName</span><span class="cell-detail">@seller.Description</span></td>
-                            <td>@seller.Owner</td><td>@seller.Location</td><td>@seller.Contact</td>
-                            <td><span class="status @(seller.IsArchived ? "status-archived" : StatusClass(seller.Status))">@(seller.IsArchived ? "Archived" : seller.Status)</span></td>
-                            <td>
-                                <div class="actions">
-                                    <button class="admin-btn admin-btn-secondary admin-btn-small" @onclick="() => BeginEdit(seller)">Edit</button>
-                                    @if (seller.IsArchived)
-                                    {
-                                        <button class="admin-btn admin-btn-small" @onclick="() => Restore(seller)">Restore</button>
-                                    }
-                                    else
-                                    {
-                                        @if (seller.Status == "Pending")
-                                        {
-                                            <button class="admin-btn admin-btn-small" @onclick="() => Review(seller, true)">Approve</button><button class="admin-btn admin-btn-danger admin-btn-small" @onclick="() => Review(seller, false)">Reject</button>
-                                        }
-                                        <button class="admin-btn admin-btn-danger admin-btn-small" @onclick="() => Archive(seller)">Archive</button>
-                                    }
-                                </div>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+        <div class="admin-empty">Loading featured requests...</div>
+    }
+    else if (PendingRequests.Any())
+    {
+        <div class="admin-table-wrap"><table class="admin-table">
+            <thead><tr><th>Product</th><th>Seller</th><th>Category</th><th>Price</th><th>Stock</th><th>Review</th></tr></thead>
+            <tbody>
+                @foreach (var product in PendingRequests)
+                {
+                    <tr @key="product.Id"><td><span class="cell-title">@product.Name</span><span class="cell-detail">#@product.Id</span></td><td><span class="cell-title">@product.Seller</span><span class="cell-detail">@product.Location</span></td><td>@product.Category</td><td>₱@product.Price.ToString("N2") / @product.Unit</td><td>@product.Stock</td><td><div class="actions"><button class="admin-btn admin-btn-small" disabled="@(workingProductId == product.Id)" @onclick="() => ReviewAsync(product, true)">Approve</button><button class="admin-btn admin-btn-danger admin-btn-small" disabled="@(workingProductId == product.Id)" @onclick="() => ReviewAsync(product, false)">Decline</button></div></td></tr>
+                }
+            </tbody>
+        </table></div>
     }
     else
     {
-        <div class="admin-empty">No seller applications match these filters.</div>
+        <div class="admin-empty">There are no pending featured-product requests.</div>
     }
+    <p class="admin-form-note">Seller verification records are not included in the API endpoints currently connected to this admin client.</p>
 </section>
 
 @code {
-    private string search = string.Empty;
-    private string selectedStatus = "All";
-    private string archiveFilter = "Active";
-    private Seller draft = new();
-    private bool showForm;
-    private string formMessage = string.Empty;
-    private string successMessage = string.Empty;
+    private string message = string.Empty;
+    private bool hasError;
+    private int? workingProductId;
 
-    private IEnumerable<Seller> FilteredSellers => Data.Sellers.Where(seller =>
-        (archiveFilter == "All" || (archiveFilter == "Archived" ? seller.IsArchived : !seller.IsArchived)) &&
-        (selectedStatus == "All" || seller.Status == selectedStatus) &&
-        (string.IsNullOrWhiteSpace(search) || seller.FarmName.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || seller.Owner.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || seller.Location.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)));
+    private IEnumerable<AdminProductItem> PendingRequests => Api.Products.Where(product => !product.IsArchived && product.FeaturedRequestStatus == "Pending");
 
-    private static string StatusClass(string status) => $"status-{status.ToLowerInvariant().Replace(' ', '-')}";
-
-    private void BeginAdd()
+    private async Task ReviewAsync(AdminProductItem product, bool approve)
     {
-        draft = new Seller();
-        formMessage = string.Empty;
-        successMessage = string.Empty;
-        showForm = true;
+        workingProductId = product.Id;
+        var result = await Api.SetProductFeaturedAsync(product.Id, approve);
+        message = result.Message;
+        hasError = !result.Success;
+        workingProductId = null;
     }
-
-    private void BeginEdit(Seller seller)
-    {
-        draft = new Seller { Id = seller.Id, FarmName = seller.FarmName, Owner = seller.Owner, Location = seller.Location, Contact = seller.Contact, Description = seller.Description, Status = seller.Status, IsArchived = seller.IsArchived };
-        formMessage = string.Empty;
-        successMessage = string.Empty;
-        showForm = true;
-    }
-
-    private void SaveSeller()
-    {
-        if (string.IsNullOrWhiteSpace(draft.FarmName) || string.IsNullOrWhiteSpace(draft.Owner) || string.IsNullOrWhiteSpace(draft.Location) || string.IsNullOrWhiteSpace(draft.Contact))
-        {
-            formMessage = "Farm name, owner, location, and contact are required.";
-            return;
-        }
-
-        var isNew = draft.Id == 0;
-        draft.FarmName = draft.FarmName.Trim();
-        draft.Owner = draft.Owner.Trim();
-        draft.Location = draft.Location.Trim();
-        draft.Contact = draft.Contact.Trim();
-        draft.Description = draft.Description.Trim();
-        Data.SaveSeller(draft);
-        successMessage = isNew ? "Seller record created." : "Seller record updated.";
-        showForm = false;
-        formMessage = string.Empty;
-    }
-
-    private void Archive(Seller seller)
-    {
-        Data.ArchiveSeller(seller.Id);
-        successMessage = $"{seller.FarmName} was archived and can be restored later.";
-    }
-
-    private void Restore(Seller seller)
-    {
-        Data.RestoreSeller(seller.Id);
-        successMessage = $"{seller.FarmName} was restored.";
-    }
-
-    private void CancelEdit() => showForm = false;
-
-    private static void Review(Seller seller, bool approve) => seller.Status = approve ? "Approved" : "Rejected";
 }

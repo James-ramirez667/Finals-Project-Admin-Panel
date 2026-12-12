@@ -1,13 +1,13 @@
 @page "/admin/categories-delivery"
 @layout AdminLayout
-@inject DemoDataService Data
+@inject AdminApiService Api
 
 <PageTitle>Marketplace settings | FairField Admin</PageTitle>
 
 <header class="page-heading">
-    <div><span class="page-kicker">Marketplace settings</span><h1>Categories &amp; delivery</h1><p>Create, update, and archive categories and municipality fees. Archived settings remain available for restoration.</p></div>
+    <div><span class="page-kicker">Marketplace settings</span><h1>Categories &amp; delivery</h1><p>Review product categories and manage municipality delivery rates.</p></div>
+    <button class="admin-btn admin-btn-secondary" @onclick="Api.LoadAllAsync" disabled="@Api.IsLoading">@(Api.IsLoading ? "Refreshing..." : "Refresh")</button>
 </header>
-
 @if (!string.IsNullOrWhiteSpace(message))
 {
     <div class="admin-message @(hasError ? "admin-message-error" : string.Empty)" role="@(hasError ? "alert" : "status")">@message</div>
@@ -15,219 +15,131 @@
 
 <div class="admin-grid">
     <section class="panel">
-        <div class="panel-heading"><div><span class="page-kicker">Catalog setup</span><h2>Product categories</h2><p>@Data.Categories.Count(category => !Data.ArchivedCategories.Contains(category)) active · @Data.ArchivedCategories.Count archived</p></div></div>
-        <div class="admin-toolbar">
-            <div class="admin-search"><input class="admin-input" @bind="categoryName" placeholder="Enter a category name" aria-label="Product category name" /></div>
-            <button class="admin-btn" @onclick="SaveCategory">@(string.IsNullOrEmpty(editingCategory) ? "Add category" : "Save category")</button>
-            @if (!string.IsNullOrEmpty(editingCategory)) { <button class="admin-btn admin-btn-secondary" @onclick="ClearCategory">Cancel</button> }
-        </div>
-        <div class="admin-toolbar">
-            <select class="admin-select" @bind="categoryArchiveFilter" aria-label="Filter categories"><option value="Active">Active categories</option><option value="Archived">Archived categories</option><option value="All">All categories</option></select>
-        </div>
-        <div class="category-list">
-            @foreach (var category in FilteredCategories)
-            {
-                var productCount = Data.Products.Count(product => !product.IsArchived && product.Category.Equals(category, StringComparison.OrdinalIgnoreCase));
-                var isArchived = Data.ArchivedCategories.Contains(category);
-                <div class="category-row" @key="category">
-                    <strong>@category</strong><small>@productCount active @(productCount == 1 ? "listing" : "listings")</small>
-                    @if (isArchived)
-                    {
-                        <span class="status status-archived">Archived</span><button class="admin-btn admin-btn-small" @onclick="() => RestoreCategory(category)">Restore</button>
-                    }
-                    else
-                    {
-                        <button class="admin-btn admin-btn-secondary admin-btn-small" @onclick="() => EditCategory(category)">Edit</button>
-                        <button class="admin-btn admin-btn-danger admin-btn-small" disabled="@(productCount > 0)" title="@(productCount > 0 ? "Archive active listings in this category first." : "Archive category")" @onclick="() => ArchiveCategory(category)">Archive</button>
-                    }
-                </div>
-            }
-        </div>
-        <p class="admin-form-note">A category with active product listings cannot be archived.</p>
+        <div class="panel-heading"><div><span class="page-kicker">Catalog setup</span><h2>Product categories</h2><p>@Api.Categories.Count(category => !category.IsArchived) active · @Api.Categories.Count(category => category.IsArchived) archived</p></div></div>
+        @if (Api.Categories.Any())
+        {
+            <div class="category-list">
+                @foreach (var category in Api.Categories)
+                {
+                    <div class="category-row" @key="category.Id">
+                        <strong>@category.Name</strong>
+                        <small>@Api.Products.Count(product => !product.IsArchived && product.Category.Equals(category.Name, StringComparison.OrdinalIgnoreCase)) active listings</small>
+                        <span class="status @(category.IsArchived ? "status-archived" : "status-active")">@(category.IsArchived ? "Archived" : "Active")</span>
+                        @if (!string.IsNullOrWhiteSpace(category.Summary))
+                        {
+                            <small>@category.Summary</small>
+                        }
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="admin-empty">No categories were returned by the API.</div>
+        }
+        <p class="admin-form-note">Category records are loaded from the marketplace API.</p>
     </section>
-
     <section class="panel">
-        <div class="panel-heading"><div><span class="page-kicker">Local delivery</span><h2>Municipality rates</h2><p>@Data.DeliveryRates.Count(rate => !Data.ArchivedDeliveryRates.Contains(rate.Key)) active · @Data.ArchivedDeliveryRates.Count archived</p></div></div>
-        <div class="admin-toolbar">
-            <select class="admin-select" @bind="rateArchiveFilter" aria-label="Filter delivery rates"><option value="Active">Active rates</option><option value="Archived">Archived rates</option><option value="All">All rates</option></select>
-        </div>
-        <div class="category-list">
-            @foreach (var rate in FilteredRates)
+        <div class="panel-heading"><div><span class="page-kicker">Local delivery</span><h2>Municipality rates</h2><p>@Api.DeliveryRates.Count(rate => rate.IsActive) active · @Api.DeliveryRates.Count(rate => !rate.IsActive) inactive</p></div></div>
+        <form @onsubmit="SaveRateAsync" @onsubmit:preventDefault>
+            <div class="admin-form-grid">
+                <div class="admin-form-field"><label class="admin-field" for="municipality">Municipality</label><input id="municipality" class="admin-input" @bind="municipality" placeholder="e.g. Kalibo" disabled="@(editingRateId.HasValue)" required /></div>
+                <div class="admin-form-field"><label class="admin-field" for="delivery-fee">Delivery fee (₱)</label><input id="delivery-fee" class="admin-input" type="number" min="0" step="0.01" @bind="fee" required /></div>
+                @if (editingRateId.HasValue)
+                {
+                    <div class="admin-form-field"><label class="admin-field" for="rate-active">Status</label><select id="rate-active" class="admin-select" @bind="isActive"><option value="true">Active</option><option value="false">Inactive</option></select></div>
+                }
+            </div>
+            <div class="admin-form-actions"><button class="admin-btn" type="submit" disabled="@isSaving">@(isSaving ? "Saving..." : editingRateId.HasValue ? "Save changes" : "Add delivery rate")</button>@if (editingRateId.HasValue) { <button class="admin-btn admin-btn-secondary" type="button" @onclick="CancelEdit">Cancel</button> }</div>
+        </form>
+        @if (Api.IsLoading)
+        {
+            <div class="admin-empty">Loading delivery rates...</div>
+        }
+        else if (Api.DeliveryRates.Count > 0)
+        {
+            <div class="category-list">
+                @foreach (var rate in VisibleDeliveryRates)
+                {
+                    <div class="rate-row" @key="rate.Id">
+                        <span>@rate.Municipality</span><strong>₱@rate.Fee.ToString("N2")</strong><span class="status @(rate.IsActive ? "status-active" : "status-archived")">@(rate.IsActive ? "Active" : "Inactive")</span>
+                        <button class="admin-btn admin-btn-secondary admin-btn-small" @onclick="() => BeginEdit(rate)">Edit</button>
+                    </div>
+                }
+            </div>
+            @if (Api.DeliveryRates.Count > InitialDeliveryRateCount)
             {
-                var isArchived = Data.ArchivedDeliveryRates.Contains(rate.Key);
-                <div class="rate-row" @key="rate.Key">
-                    <span>@rate.Key</span><strong>₱@rate.Value.ToString("N2")</strong>
-                    @if (isArchived)
-                    {
-                        <span class="status status-archived">Archived</span><button class="admin-btn admin-btn-small" @onclick="() => RestoreRate(rate.Key)">Restore</button>
-                    }
-                    else
-                    {
-                        <button class="admin-btn admin-btn-secondary admin-btn-small" @onclick="() => SelectRate(rate.Key, rate.Value)">Edit</button>
-                        <button class="admin-btn admin-btn-danger admin-btn-small" @onclick="() => ArchiveRate(rate.Key)">Archive</button>
-                    }
+                <div class="admin-form-actions">
+                    <button class="admin-btn admin-btn-secondary" @onclick="ToggleDeliveryRates">@(showAllDeliveryRates ? "Show fewer" : $"Show more ({Api.DeliveryRates.Count - InitialDeliveryRateCount} more)")</button>
                 </div>
-            }
-        </div>
-        <div class="admin-form-grid" style="margin-top: 16px;">
-            <div class="admin-form-field"><label class="admin-field" for="municipality">Municipality</label><input id="municipality" class="admin-input" @bind="municipality" placeholder="e.g. Kalibo" /></div>
-            <div class="admin-form-field"><label class="admin-field" for="delivery-fee">Delivery fee (₱)</label><input id="delivery-fee" class="admin-input" type="number" min="0" step="0.01" @bind="fee" /></div>
-        </div>
-        <div class="admin-form-actions"><button class="admin-btn" @onclick="SaveRate">@(string.IsNullOrEmpty(editingMunicipality) ? "Add delivery rate" : "Save delivery rate")</button><button class="admin-btn admin-btn-secondary" @onclick="ClearRate">Clear</button></div>
-    </section>
-</div>
-
-@code {
-    private string categoryName = string.Empty;
-    private string editingCategory = string.Empty;
-    private string categoryArchiveFilter = "Active";
-    private string municipality = string.Empty;
-    private string editingMunicipality = string.Empty;
-    private string rateArchiveFilter = "Active";
-    private decimal fee;
-    private string message = string.Empty;
-    private bool hasError;
-
-    private IEnumerable<string> FilteredCategories => Data.Categories.Where(category => categoryArchiveFilter == "All" || (categoryArchiveFilter == "Archived" ? Data.ArchivedCategories.Contains(category) : !Data.ArchivedCategories.Contains(category)));
-    private IEnumerable<KeyValuePair<string, decimal>> FilteredRates => Data.DeliveryRates.Where(rate => rateArchiveFilter == "All" || (rateArchiveFilter == "Archived" ? Data.ArchivedDeliveryRates.Contains(rate.Key) : !Data.ArchivedDeliveryRates.Contains(rate.Key)));
-
-    private void SaveCategory()
-    {
-        var name = categoryName.Trim();
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            SetMessage("Enter a category name.", true);
-            return;
-        }
-
-        if (string.IsNullOrEmpty(editingCategory))
-        {
-            if (Data.Categories.Contains(name, StringComparer.OrdinalIgnoreCase))
-            {
-                SetMessage("That category already exists.", true);
-                return;
-            }
-            Data.Categories.Add(name);
-            SetMessage($"{name} was added to the catalog.");
-        }
-        else if (!editingCategory.Equals(name, StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                Data.RenameCategory(editingCategory, name);
-                SetMessage($"Category was renamed to {name}; linked product records were updated.");
-            }
-            catch (InvalidOperationException exception)
-            {
-                SetMessage(exception.Message, true);
-                return;
             }
         }
         else
         {
-            SetMessage("No category changes to save.");
+            <div class="admin-empty">No delivery rates were returned by the API.</div>
         }
+    </section>
+</div>
 
-        ClearCategory();
-    }
+@code {
+    private string municipality = string.Empty;
+    private decimal fee;
+    private bool isActive = true;
+    private int? editingRateId;
+    private bool isSaving;
+    private bool showAllDeliveryRates;
+    private const int InitialDeliveryRateCount = 5;
+    private string message = string.Empty;
+    private bool hasError;
 
-    private void EditCategory(string category)
+    private IEnumerable<string> Categories => Api.Products.Select(product => product.Category).Where(category => !string.IsNullOrWhiteSpace(category)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(category => category);
+    private IEnumerable<DeliveryRateItem> VisibleDeliveryRates => showAllDeliveryRates ? Api.DeliveryRates : Api.DeliveryRates.Take(InitialDeliveryRateCount);
+
+    private void ToggleDeliveryRates() => showAllDeliveryRates = !showAllDeliveryRates;
+
+    private void BeginEdit(DeliveryRateItem rate)
     {
-        editingCategory = category;
-        categoryName = category;
+        editingRateId = rate.Id;
+        municipality = rate.Municipality;
+        fee = rate.Fee;
+        isActive = rate.IsActive;
         message = string.Empty;
     }
 
-    private void ClearCategory()
+    private async Task SaveRateAsync()
     {
-        categoryName = string.Empty;
-        editingCategory = string.Empty;
-    }
-
-    private void ArchiveCategory(string category)
-    {
-        try
-        {
-            Data.ArchiveCategory(category);
-            SetMessage($"{category} was archived and can be restored later.");
-        }
-        catch (InvalidOperationException exception)
-        {
-            SetMessage(exception.Message, true);
-        }
-    }
-
-    private void RestoreCategory(string category)
-    {
-        Data.RestoreCategory(category);
-        SetMessage($"{category} was restored.");
-    }
-
-    private void SelectRate(string name, decimal value)
-    {
-        editingMunicipality = name;
-        municipality = name;
-        fee = value;
-        message = string.Empty;
-    }
-
-    private void SaveRate()
-    {
-        var name = municipality.Trim();
-        if (string.IsNullOrWhiteSpace(name) || fee < 0)
+        municipality = municipality.Trim();
+        if (string.IsNullOrWhiteSpace(municipality) || fee < 0)
         {
             SetMessage("Enter a municipality and a non-negative delivery fee.", true);
             return;
         }
 
-        if (string.IsNullOrEmpty(editingMunicipality) && Data.DeliveryRates.Keys.Any(existing => existing.Equals(name, StringComparison.OrdinalIgnoreCase)))
-        {
-            SetMessage("A delivery rate for this municipality already exists. Edit the existing rate instead.", true);
-            return;
-        }
-
-        try
-        {
-            if (string.IsNullOrEmpty(editingMunicipality))
-                Data.DeliveryRates.Add(name, fee);
-            else
-                Data.RenameDeliveryRate(editingMunicipality, name, fee);
-        }
-        catch (InvalidOperationException exception)
-        {
-            SetMessage(exception.Message, true);
-            return;
-        }
-        catch (ArgumentException exception)
-        {
-            SetMessage(exception.Message, true);
-            return;
-        }
-
-        SetMessage($"Delivery rate for {name} was saved.");
-        ClearRate();
+        isSaving = true;
+        var result = editingRateId is int rateId
+            ? await Api.UpdateDeliveryRateAsync(rateId, fee, isActive)
+            : await Api.CreateDeliveryRateAsync(municipality, fee);
+        isSaving = false;
+        SetMessage(result.Message, !result.Success);
+        if (result.Success)
+            ClearForm();
     }
 
-    private void ArchiveRate(string name)
+    private void CancelEdit()
     {
-        Data.ArchiveDeliveryRate(name);
-        SetMessage($"Delivery rate for {name} was archived.");
+        ClearForm();
+        message = string.Empty;
     }
 
-    private void RestoreRate(string name)
-    {
-        Data.RestoreDeliveryRate(name);
-        SetMessage($"Delivery rate for {name} was restored.");
-    }
-
-    private void ClearRate()
+    private void ClearForm()
     {
         municipality = string.Empty;
-        editingMunicipality = string.Empty;
         fee = 0;
+        isActive = true;
+        editingRateId = null;
     }
 
-    private void SetMessage(string value, bool error = false)
+    private void SetMessage(string value, bool error)
     {
         message = value;
         hasError = error;
