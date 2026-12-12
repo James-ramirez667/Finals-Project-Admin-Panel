@@ -1,5 +1,0 @@
-@page "/admin/orders"
-@layout AdminLayout
-@inject DemoDataService Data
-
-<div class="page-heading"><div class="eyebrow">ORDER OVERSIGHT</div><h1>Manage Orders</h1></div><section class="panel table-wrap"><table><thead><tr><th>Order</th><th>Buyer</th><th>Item</th><th>Total</th><th>Status</th><th>Delivery</th></tr></thead><tbody>@foreach(var o in Data.Orders){<tr><td>#@o.Id</td><td>@o.Buyer</td><td>@o.Item × @o.Quantity</td><td>₱@o.Total</td><td>@o.Status</td><td>@o.DeliveryStatus</td></tr>}</tbody></table></section>

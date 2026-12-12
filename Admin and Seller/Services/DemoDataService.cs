@@ -7,20 +7,11 @@ namespace Admin_and_Seller.Services;
 
 public class DemoDataService
 {
-    int nextId = 4;
-
     public List<Product> Products { get; } = new()
     {
         new() { Id = 1, Name = "Fresh Tomatoes", Category = "Vegetables", Price = 85, Unit = "kg", Stock = 24 },
         new() { Id = 2, Name = "Native Eggs", Category = "Poultry", Price = 12, Unit = "piece", Stock = 8 },
         new() { Id = 3, Name = "Fresh Carrots", Category = "Vegetables", Price = 95, Unit = "kg", Stock = 3 }
-    };
-
-    public List<Order> Orders { get; } = new()
-    {
-        new() { Id = 1001, Buyer = "Maria Santos", Item = "Fresh Tomatoes", Quantity = 2, Total = 170 },
-        new() { Id = 1002, Buyer = "John Reyes", Item = "Native Eggs", Quantity = 12, Total = 144, Status = "Preparing", DeliveryStatus = "For pickup" },
-        new() { Id = 1003, Buyer = "Ana Cruz", Item = "Fresh Carrots", Quantity = 1, Total = 95, Status = "Ready", DeliveryStatus = "On the way" }
     };
 
     public List<Seller> Sellers { get; } = new()
@@ -41,6 +32,8 @@ public class DemoDataService
         "Vegetables", "Fruits", "Poultry", "Grains", "Other"
     };
 
+    public HashSet<string> ArchivedCategories { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public Dictionary<string, decimal> DeliveryRates { get; } = new()
     {
         { "Kalibo", 40 },
@@ -48,32 +41,112 @@ public class DemoDataService
         { "Altavas", 60 }
     };
 
-    public decimal Sales => Orders.Where(x => x.Status != "Rejected").Sum(x => x.Total);
-    public int Pending => Orders.Count(x => x.Status == "Pending");
-    public int LowStock => Products.Count(x => x.Stock <= 5);
+    public HashSet<string> ArchivedDeliveryRates { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public void Save(Product p)
+    public int LowStock => Products.Count(product => !product.IsArchived && product.Stock <= 5);
+
+    public void SaveProduct(Product product)
     {
-        if (p.Id == 0)
+        if (product.Id == 0)
         {
-            p.Id = nextId++;
-            Products.Add(p);
+            product.Id = NextId(Products.Select(item => item.Id));
+            Products.Add(product);
+            return;
         }
-        else
-        {
-            var x = Products.FirstOrDefault(y => y.Id == p.Id);
 
-            if (x != null)
-            {
-                x.Name = p.Name;
-                x.Category = p.Category;
-                x.Price = p.Price;
-                x.Unit = p.Unit;
-                x.Stock = p.Stock;
-                x.Photo = p.Photo;
-            }
-        }
+        var existing = Products.Single(item => item.Id == product.Id);
+        existing.Name = product.Name;
+        existing.Category = product.Category;
+        existing.Price = product.Price;
+        existing.Unit = product.Unit;
+        existing.Stock = product.Stock;
+        existing.Photo = product.Photo;
     }
 
-    public void RemoveProduct(int id) => Products.RemoveAll(x => x.Id == id);
+    public void ArchiveProduct(int id) => Products.Single(product => product.Id == id).IsArchived = true;
+
+    public void RestoreProduct(int id)
+    {
+        var product = Products.Single(item => item.Id == id);
+        ArchivedCategories.Remove(product.Category);
+        product.IsArchived = false;
+    }
+
+    public void SaveSeller(Seller seller)
+    {
+        if (seller.Id == 0)
+        {
+            seller.Id = NextId(Sellers.Select(item => item.Id));
+            Sellers.Add(seller);
+            return;
+        }
+
+        var existing = Sellers.Single(item => item.Id == seller.Id);
+        existing.FarmName = seller.FarmName;
+        existing.Owner = seller.Owner;
+        existing.Location = seller.Location;
+        existing.Contact = seller.Contact;
+        existing.Description = seller.Description;
+        existing.Status = seller.Status;
+    }
+
+    public void ArchiveSeller(int id) => Sellers.Single(seller => seller.Id == id).IsArchived = true;
+    public void RestoreSeller(int id) => Sellers.Single(seller => seller.Id == id).IsArchived = false;
+
+    public void SaveBuyer(BuyerAccount buyer)
+    {
+        if (buyer.Id == 0)
+        {
+            buyer.Id = NextId(Buyers.Select(item => item.Id));
+            Buyers.Add(buyer);
+            return;
+        }
+
+        var existing = Buyers.Single(item => item.Id == buyer.Id);
+        existing.Name = buyer.Name;
+        existing.Email = buyer.Email;
+        existing.Status = buyer.Status;
+    }
+
+    public void ArchiveBuyer(int id) => Buyers.Single(buyer => buyer.Id == id).IsArchived = true;
+    public void RestoreBuyer(int id) => Buyers.Single(buyer => buyer.Id == id).IsArchived = false;
+
+    public void RenameCategory(string oldName, string newName)
+    {
+        var index = Categories.FindIndex(category => category.Equals(oldName, StringComparison.OrdinalIgnoreCase));
+        if (index < 0) throw new InvalidOperationException($"Category '{oldName}' was not found.");
+        if (Categories.Any(category => category.Equals(newName, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"Category '{newName}' already exists.");
+
+        Categories[index] = newName;
+        foreach (var product in Products.Where(product => product.Category.Equals(oldName, StringComparison.OrdinalIgnoreCase)))
+            product.Category = newName;
+        if (ArchivedCategories.Remove(oldName)) ArchivedCategories.Add(newName);
+    }
+
+    public void ArchiveCategory(string name)
+    {
+        if (Products.Any(product => !product.IsArchived && product.Category.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Archive or move active product listings in this category first.");
+        ArchivedCategories.Add(name);
+    }
+
+    public void RestoreCategory(string name) => ArchivedCategories.Remove(name);
+
+    public void RenameDeliveryRate(string oldName, string newName, decimal fee)
+    {
+        if (!DeliveryRates.ContainsKey(oldName)) throw new InvalidOperationException($"Delivery rate '{oldName}' was not found.");
+        if (!oldName.Equals(newName, StringComparison.OrdinalIgnoreCase) && DeliveryRates.Keys.Any(name => name.Equals(newName, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"A delivery rate for '{newName}' already exists.");
+
+        var wasArchived = ArchivedDeliveryRates.Remove(oldName);
+        if (!oldName.Equals(newName, StringComparison.OrdinalIgnoreCase)) DeliveryRates.Remove(oldName);
+        DeliveryRates[newName] = fee;
+        if (wasArchived) ArchivedDeliveryRates.Add(newName);
+    }
+
+    public void ArchiveDeliveryRate(string name) => ArchivedDeliveryRates.Add(name);
+    public void RestoreDeliveryRate(string name) => ArchivedDeliveryRates.Remove(name);
+
+    private static int NextId(IEnumerable<int> ids, int minimum = 0) => Math.Max(minimum, ids.DefaultIfEmpty(minimum).Max()) + 1;
 }

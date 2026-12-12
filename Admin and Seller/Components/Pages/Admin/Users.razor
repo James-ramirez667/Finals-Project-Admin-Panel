@@ -2,5 +2,129 @@
 @layout AdminLayout
 @inject DemoDataService Data
 
-<div class="page-heading"><div class="eyebrow">ACCOUNT MANAGEMENT</div><h1>Manage Users</h1></div><section class="panel table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Action</th></tr></thead><tbody>@foreach(var u in Data.Buyers){<tr><td>@u.Name</td><td>@u.Email</td><td>@u.Status</td><td><button @onclick="()=>Toggle(u)">@(u.Status=="Active"?"Suspend":"Reactivate")</button></td></tr>}</tbody></table></section>
-@code{void Toggle(BuyerAccount u)=>u.Status=u.Status=="Active"?"Suspended":"Active";}
+<PageTitle>User accounts | FairField Admin</PageTitle>
+
+<header class="page-heading">
+    <div><span class="page-kicker">Account management</span><h1>User accounts</h1><p>Create and update buyer details, manage account access, and archive or restore accounts without deleting their history.</p></div>
+    <button class="admin-btn" @onclick="BeginAdd">+ Add buyer</button>
+</header>
+
+@if (showForm)
+{
+    <section class="panel">
+        <div class="panel-heading"><div><span class="page-kicker">Buyer details</span><h2>@(draft.Id == 0 ? "Create buyer account" : "Edit buyer account")</h2></div></div>
+        @if (!string.IsNullOrWhiteSpace(formMessage)) { <div class="admin-message admin-message-error" role="alert">@formMessage</div> }
+        <div class="admin-form-grid">
+            <div class="admin-form-field"><label class="admin-field" for="buyer-name">Full name</label><input id="buyer-name" class="admin-input" @bind="draft.Name" /></div>
+            <div class="admin-form-field"><label class="admin-field" for="buyer-email">Email</label><input id="buyer-email" class="admin-input" type="email" @bind="draft.Email" /></div>
+            @if (draft.Id != 0)
+            {
+                <div class="admin-form-field"><label class="admin-field" for="buyer-status">Account status</label><select id="buyer-status" class="admin-select" @bind="draft.Status"><option>Active</option><option>Suspended</option></select></div>
+            }
+        </div>
+        <div class="admin-form-actions"><button class="admin-btn" @onclick="SaveBuyer">Save buyer</button><button class="admin-btn admin-btn-secondary" @onclick="CancelEdit">Cancel</button></div>
+    </section>
+}
+@if (!string.IsNullOrWhiteSpace(successMessage)) { <div class="admin-message" role="status">@successMessage</div> }
+
+<section class="panel">
+    <div class="panel-heading"><div><h2>Buyer accounts</h2><p>@Data.Buyers.Count(user => !user.IsArchived && user.Status == "Active") active · @Data.Buyers.Count(user => !user.IsArchived && user.Status == "Suspended") suspended · @Data.Buyers.Count(user => user.IsArchived) archived</p></div></div>
+    <div class="admin-toolbar">
+        <div class="admin-search"><input class="admin-input" @bind="search" placeholder="Search by name or email" aria-label="Search buyer accounts" /></div>
+        <div><select class="admin-select" @bind="selectedStatus" aria-label="Filter by account status"><option value="All">All statuses</option><option value="Active">Active</option><option value="Suspended">Suspended</option></select></div>
+        <div><select class="admin-select" @bind="archiveFilter" aria-label="Filter archived accounts"><option value="Active">Active accounts</option><option value="Archived">Archived accounts</option><option value="All">All accounts</option></select></div>
+    </div>
+    @if (FilteredUsers.Any())
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead><tr><th>Buyer</th><th>Email</th><th>Status</th><th>Account action</th></tr></thead>
+                <tbody>
+                    @foreach (var user in FilteredUsers)
+                    {
+                        <tr @key="user.Id">
+                            <td><span class="cell-title">@user.Name</span></td><td>@user.Email</td>
+                            <td><span class="status @(user.IsArchived ? "status-archived" : StatusClass(user.Status))">@(user.IsArchived ? "Archived" : user.Status)</span></td>
+                            <td><div class="actions"><button class="admin-btn admin-btn-secondary admin-btn-small" @onclick="() => BeginEdit(user)">Edit</button>@if (user.IsArchived) { <button class="admin-btn admin-btn-small" @onclick="() => Restore(user)">Restore</button> } else { <button class="admin-btn admin-btn-secondary admin-btn-small" @onclick="() => Toggle(user)">@(user.Status == "Active" ? "Suspend" : "Reactivate")</button><button class="admin-btn admin-btn-danger admin-btn-small" @onclick="() => Archive(user)">Archive</button> }</div></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="admin-empty">No buyer accounts match these filters.</div>
+    }
+</section>
+
+@code {
+    private string search = string.Empty;
+    private string selectedStatus = "All";
+    private string archiveFilter = "Active";
+    private BuyerAccount draft = new();
+    private bool showForm;
+    private string formMessage = string.Empty;
+    private string successMessage = string.Empty;
+
+    private IEnumerable<BuyerAccount> FilteredUsers => Data.Buyers.Where(user =>
+        (archiveFilter == "All" || (archiveFilter == "Archived" ? user.IsArchived : !user.IsArchived)) &&
+        (selectedStatus == "All" || user.Status == selectedStatus) &&
+        (string.IsNullOrWhiteSpace(search) || user.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || user.Email.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    private static string StatusClass(string status) => $"status-{status.ToLowerInvariant().Replace(' ', '-')}";
+
+    private void BeginAdd()
+    {
+        draft = new BuyerAccount();
+        formMessage = string.Empty;
+        successMessage = string.Empty;
+        showForm = true;
+    }
+
+    private void BeginEdit(BuyerAccount user)
+    {
+        draft = new BuyerAccount { Id = user.Id, Name = user.Name, Email = user.Email, Status = user.Status, IsArchived = user.IsArchived };
+        formMessage = string.Empty;
+        successMessage = string.Empty;
+        showForm = true;
+    }
+
+    private void SaveBuyer()
+    {
+        draft.Name = draft.Name.Trim();
+        draft.Email = draft.Email.Trim();
+        if (string.IsNullOrWhiteSpace(draft.Name) || !draft.Email.Contains('@') || !draft.Email.Contains(".", StringComparison.Ordinal))
+        {
+            formMessage = "Enter a buyer name and a valid email address.";
+            return;
+        }
+        if (Data.Buyers.Any(user => user.Id != draft.Id && user.Email.Equals(draft.Email, StringComparison.OrdinalIgnoreCase)))
+        {
+            formMessage = "A buyer account with this email already exists.";
+            return;
+        }
+
+        var isNew = draft.Id == 0;
+        Data.SaveBuyer(draft);
+        successMessage = isNew ? "Buyer account created." : "Buyer account updated.";
+        showForm = false;
+        formMessage = string.Empty;
+    }
+
+    private void Archive(BuyerAccount user)
+    {
+        Data.ArchiveBuyer(user.Id);
+        successMessage = $"{user.Name}'s account was archived and can be restored later.";
+    }
+
+    private void Restore(BuyerAccount user)
+    {
+        Data.RestoreBuyer(user.Id);
+        successMessage = $"{user.Name}'s account was restored.";
+    }
+
+    private void CancelEdit() => showForm = false;
+
+    private static void Toggle(BuyerAccount user) => user.Status = user.Status == "Active" ? "Suspended" : "Active";
+}

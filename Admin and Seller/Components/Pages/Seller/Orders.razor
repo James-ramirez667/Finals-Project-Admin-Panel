@@ -1,6 +1,0 @@
-@page "/seller/orders"
-@layout SellerLayout
-@inject DemoDataService Data
-
-<div class="page-heading"><div class="eyebrow">FULFILLMENT</div><h1>Incoming Orders</h1></div><section class="panel table-wrap"><table><thead><tr><th>Order / Buyer</th><th>Item</th><th>Total</th><th>Status</th><th>Delivery</th><th>Actions</th></tr></thead><tbody>@foreach(var o in Data.Orders){<tr><td>#@o.Id<small>@o.Buyer</small></td><td>@o.Item × @o.Quantity</td><td>₱@o.Total</td><td>@o.Status</td><td>@o.DeliveryStatus</td><td><div class="button-row"><button @onclick="()=>Set(o,0)">Accept</button><button @onclick="()=>Set(o,1)">Reject</button><button @onclick="()=>Set(o,2)">Preparing</button><button @onclick="()=>Set(o,3)">Ready</button><button @onclick="()=>Delivery(o,0)">Dispatched</button><button @onclick="()=>Delivery(o,1)">Delivered</button></div></td></tr>}</tbody></table></section>
-@code{void Set(Order o,int s)=>o.Status=s switch{0=>"Accepted",1=>"Rejected",2=>"Preparing",_=>"Ready"};void Delivery(Order o,int s)=>o.DeliveryStatus=s==0?"On the way":"Delivered";}

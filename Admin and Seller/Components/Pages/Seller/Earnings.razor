@@ -1,5 +1,0 @@
-@page "/seller/earnings"
-@layout SellerLayout
-@inject DemoDataService Data
-
-<div class="page-heading"><div class="eyebrow">FINANCE</div><h1>Earnings &amp; Payouts</h1><p>Illustrative totals only; no real payout processing is connected.</p></div><div class="stats"><div class="stat"><span>Gross sales</span><strong>₱@Data.Sales.ToString("N2")</strong></div><div class="stat"><span>Platform fee</span><strong>Not set</strong></div><div class="stat"><span>Estimated amount owed</span><strong>₱@Data.Sales.ToString("N2")</strong></div></div><section class="panel"><h2>Payout history</h2><p class="note">No payout records yet. Payment provider and seller payout rules must be configured.</p></section>

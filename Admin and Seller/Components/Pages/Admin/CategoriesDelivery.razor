@@ -2,5 +2,234 @@
 @layout AdminLayout
 @inject DemoDataService Data
 
-<div class="page-heading"><div class="eyebrow">MARKETPLACE SETTINGS</div><h1>Categories &amp; Delivery Rates</h1></div><div class="columns"><section class="panel"><h2>Categories</h2><div class="inline"><InputText @bind-Value="newCategory" placeholder="New category"/><button @onclick="Add">Add</button></div>@foreach(var c in Data.Categories.ToList()){<div class="row"><span class="grow">@c</span><button class="secondary" @onclick="()=>Data.Categories.Remove(c)">Remove</button></div>}</section><section class="panel"><h2>Municipality delivery fees</h2>@foreach(var r in Data.DeliveryRates.ToList()){<div class="rate"><span>@r.Key</span><b>₱@r.Value</b><button class="secondary" @onclick="()=>Select(r.Key,r.Value)">Edit</button></div>}<label>Municipality</label><InputText @bind-Value="municipality"/><label>Fee (₱)</label><InputNumber @bind-Value="fee"/><button @onclick="Save">Save rate</button></section></div>
-@code{string newCategory="",municipality="";decimal fee;void Add(){if(!string.IsNullOrWhiteSpace(newCategory)&&!Data.Categories.Contains(newCategory.Trim())){Data.Categories.Add(newCategory.Trim());newCategory="";}}void Select(string n,decimal v){municipality=n;fee=v;}void Save(){if(!string.IsNullOrWhiteSpace(municipality)){Data.DeliveryRates[municipality.Trim()]=fee;municipality="";fee=0;}}}
+<PageTitle>Marketplace settings | FairField Admin</PageTitle>
+
+<header class="page-heading">
+    <div><span class="page-kicker">Marketplace settings</span><h1>Categories &amp; delivery</h1><p>Create, update, and archive categories and municipality fees. Archived settings remain available for restoration.</p></div>
+</header>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="admin-message @(hasError ? "admin-message-error" : string.Empty)" role="@(hasError ? "alert" : "status")">@message</div>
+}
+
+<div class="admin-grid">
+    <section class="panel">
+        <div class="panel-heading"><div><span class="page-kicker">Catalog setup</span><h2>Product categories</h2><p>@Data.Categories.Count(category => !Data.ArchivedCategories.Contains(category)) active · @Data.ArchivedCategories.Count archived</p></div></div>
+        <div class="admin-toolbar">
+            <div class="admin-search"><input class="admin-input" @bind="categoryName" placeholder="Enter a category name" aria-label="Product category name" /></div>
+            <button class="admin-btn" @onclick="SaveCategory">@(string.IsNullOrEmpty(editingCategory) ? "Add category" : "Save category")</button>
+            @if (!string.IsNullOrEmpty(editingCategory)) { <button class="admin-btn admin-btn-secondary" @onclick="ClearCategory">Cancel</button> }
+        </div>
+        <div class="admin-toolbar">
+            <select class="admin-select" @bind="categoryArchiveFilter" aria-label="Filter categories"><option value="Active">Active categories</option><option value="Archived">Archived categories</option><option value="All">All categories</option></select>
+        </div>
+        <div class="category-list">
+            @foreach (var category in FilteredCategories)
+            {
+                var productCount = Data.Products.Count(product => !product.IsArchived && product.Category.Equals(category, StringComparison.OrdinalIgnoreCase));
+                var isArchived = Data.ArchivedCategories.Contains(category);
+                <div class="category-row" @key="category">
+                    <strong>@category</strong><small>@productCount active @(productCount == 1 ? "listing" : "listings")</small>
+                    @if (isArchived)
+                    {
+                        <span class="status status-archived">Archived</span><button class="admin-btn admin-btn-small" @onclick="() => RestoreCategory(category)">Restore</button>
+                    }
+                    else
+                    {
+                        <button class="admin-btn admin-btn-secondary admin-btn-small" @onclick="() => EditCategory(category)">Edit</button>
+                        <button class="admin-btn admin-btn-danger admin-btn-small" disabled="@(productCount > 0)" title="@(productCount > 0 ? "Archive active listings in this category first." : "Archive category")" @onclick="() => ArchiveCategory(category)">Archive</button>
+                    }
+                </div>
+            }
+        </div>
+        <p class="admin-form-note">A category with active product listings cannot be archived.</p>
+    </section>
+
+    <section class="panel">
+        <div class="panel-heading"><div><span class="page-kicker">Local delivery</span><h2>Municipality rates</h2><p>@Data.DeliveryRates.Count(rate => !Data.ArchivedDeliveryRates.Contains(rate.Key)) active · @Data.ArchivedDeliveryRates.Count archived</p></div></div>
+        <div class="admin-toolbar">
+            <select class="admin-select" @bind="rateArchiveFilter" aria-label="Filter delivery rates"><option value="Active">Active rates</option><option value="Archived">Archived rates</option><option value="All">All rates</option></select>
+        </div>
+        <div class="category-list">
+            @foreach (var rate in FilteredRates)
+            {
+                var isArchived = Data.ArchivedDeliveryRates.Contains(rate.Key);
+                <div class="rate-row" @key="rate.Key">
+                    <span>@rate.Key</span><strong>₱@rate.Value.ToString("N2")</strong>
+                    @if (isArchived)
+                    {
+                        <span class="status status-archived">Archived</span><button class="admin-btn admin-btn-small" @onclick="() => RestoreRate(rate.Key)">Restore</button>
+                    }
+                    else
+                    {
+                        <button class="admin-btn admin-btn-secondary admin-btn-small" @onclick="() => SelectRate(rate.Key, rate.Value)">Edit</button>
+                        <button class="admin-btn admin-btn-danger admin-btn-small" @onclick="() => ArchiveRate(rate.Key)">Archive</button>
+                    }
+                </div>
+            }
+        </div>
+        <div class="admin-form-grid" style="margin-top: 16px;">
+            <div class="admin-form-field"><label class="admin-field" for="municipality">Municipality</label><input id="municipality" class="admin-input" @bind="municipality" placeholder="e.g. Kalibo" /></div>
+            <div class="admin-form-field"><label class="admin-field" for="delivery-fee">Delivery fee (₱)</label><input id="delivery-fee" class="admin-input" type="number" min="0" step="0.01" @bind="fee" /></div>
+        </div>
+        <div class="admin-form-actions"><button class="admin-btn" @onclick="SaveRate">@(string.IsNullOrEmpty(editingMunicipality) ? "Add delivery rate" : "Save delivery rate")</button><button class="admin-btn admin-btn-secondary" @onclick="ClearRate">Clear</button></div>
+    </section>
+</div>
+
+@code {
+    private string categoryName = string.Empty;
+    private string editingCategory = string.Empty;
+    private string categoryArchiveFilter = "Active";
+    private string municipality = string.Empty;
+    private string editingMunicipality = string.Empty;
+    private string rateArchiveFilter = "Active";
+    private decimal fee;
+    private string message = string.Empty;
+    private bool hasError;
+
+    private IEnumerable<string> FilteredCategories => Data.Categories.Where(category => categoryArchiveFilter == "All" || (categoryArchiveFilter == "Archived" ? Data.ArchivedCategories.Contains(category) : !Data.ArchivedCategories.Contains(category)));
+    private IEnumerable<KeyValuePair<string, decimal>> FilteredRates => Data.DeliveryRates.Where(rate => rateArchiveFilter == "All" || (rateArchiveFilter == "Archived" ? Data.ArchivedDeliveryRates.Contains(rate.Key) : !Data.ArchivedDeliveryRates.Contains(rate.Key)));
+
+    private void SaveCategory()
+    {
+        var name = categoryName.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            SetMessage("Enter a category name.", true);
+            return;
+        }
+
+        if (string.IsNullOrEmpty(editingCategory))
+        {
+            if (Data.Categories.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                SetMessage("That category already exists.", true);
+                return;
+            }
+            Data.Categories.Add(name);
+            SetMessage($"{name} was added to the catalog.");
+        }
+        else if (!editingCategory.Equals(name, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                Data.RenameCategory(editingCategory, name);
+                SetMessage($"Category was renamed to {name}; linked product records were updated.");
+            }
+            catch (InvalidOperationException exception)
+            {
+                SetMessage(exception.Message, true);
+                return;
+            }
+        }
+        else
+        {
+            SetMessage("No category changes to save.");
+        }
+
+        ClearCategory();
+    }
+
+    private void EditCategory(string category)
+    {
+        editingCategory = category;
+        categoryName = category;
+        message = string.Empty;
+    }
+
+    private void ClearCategory()
+    {
+        categoryName = string.Empty;
+        editingCategory = string.Empty;
+    }
+
+    private void ArchiveCategory(string category)
+    {
+        try
+        {
+            Data.ArchiveCategory(category);
+            SetMessage($"{category} was archived and can be restored later.");
+        }
+        catch (InvalidOperationException exception)
+        {
+            SetMessage(exception.Message, true);
+        }
+    }
+
+    private void RestoreCategory(string category)
+    {
+        Data.RestoreCategory(category);
+        SetMessage($"{category} was restored.");
+    }
+
+    private void SelectRate(string name, decimal value)
+    {
+        editingMunicipality = name;
+        municipality = name;
+        fee = value;
+        message = string.Empty;
+    }
+
+    private void SaveRate()
+    {
+        var name = municipality.Trim();
+        if (string.IsNullOrWhiteSpace(name) || fee < 0)
+        {
+            SetMessage("Enter a municipality and a non-negative delivery fee.", true);
+            return;
+        }
+
+        if (string.IsNullOrEmpty(editingMunicipality) && Data.DeliveryRates.Keys.Any(existing => existing.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            SetMessage("A delivery rate for this municipality already exists. Edit the existing rate instead.", true);
+            return;
+        }
+
+        try
+        {
+            if (string.IsNullOrEmpty(editingMunicipality))
+                Data.DeliveryRates.Add(name, fee);
+            else
+                Data.RenameDeliveryRate(editingMunicipality, name, fee);
+        }
+        catch (InvalidOperationException exception)
+        {
+            SetMessage(exception.Message, true);
+            return;
+        }
+        catch (ArgumentException exception)
+        {
+            SetMessage(exception.Message, true);
+            return;
+        }
+
+        SetMessage($"Delivery rate for {name} was saved.");
+        ClearRate();
+    }
+
+    private void ArchiveRate(string name)
+    {
+        Data.ArchiveDeliveryRate(name);
+        SetMessage($"Delivery rate for {name} was archived.");
+    }
+
+    private void RestoreRate(string name)
+    {
+        Data.RestoreDeliveryRate(name);
+        SetMessage($"Delivery rate for {name} was restored.");
+    }
+
+    private void ClearRate()
+    {
+        municipality = string.Empty;
+        editingMunicipality = string.Empty;
+        fee = 0;
+    }
+
+    private void SetMessage(string value, bool error = false)
+    {
+        message = value;
+        hasError = error;
+    }
+}

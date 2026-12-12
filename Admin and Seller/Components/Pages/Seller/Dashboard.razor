@@ -1,5 +1,0 @@
-@page "/seller/dashboard"
-@layout SellerLayout
-@inject DemoDataService Data
-
-<div class="page-heading"><div><div class="eyebrow">SELLER WORKSPACE</div><h1>Dashboard</h1><p>A quick look at your farm's activity.</p></div></div><div class="stats"><div class="stat"><span>Sales today</span><strong>₱@Data.Sales.ToString("N2")</strong><small>Demo order totals</small></div><div class="stat"><span>Pending orders</span><strong>@Data.Pending</strong><small>Awaiting action</small></div><div class="stat"><span>Low stock</span><strong>@Data.LowStock</strong><small>Five units or fewer</small></div></div><div class="columns"><section class="panel"><h2>Recent orders</h2>@foreach(var o in Data.Orders){<div class="row"><div class="grow"><b>#@o.Id · @o.Item</b><small>@o.Buyer</small></div><span class="status">@o.Status</span><b>₱@o.Total</b></div>}</section><section class="panel"><h2>Quick actions</h2><div class="actions"><a href="/seller/products">＋ Add or edit products</a><a href="/seller/orders">Review incoming orders</a><a href="/seller/profile">Update farm profile</a></div></section></div>

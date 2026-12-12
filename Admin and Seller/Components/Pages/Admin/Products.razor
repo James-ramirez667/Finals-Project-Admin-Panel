@@ -2,4 +2,130 @@
 @layout AdminLayout
 @inject DemoDataService Data
 
-<div class="page-heading"><div class="eyebrow">MODERATION</div><h1>Manage Products</h1></div><section class="panel table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Action</th></tr></thead><tbody>@foreach(var p in Data.Products){<tr><td>@p.Name</td><td>@p.Category</td><td>₱@p.Price / @p.Unit</td><td>@p.Stock</td><td><button class="secondary" @onclick="()=>Data.RemoveProduct(p.Id)">Remove listing</button></td></tr>}</tbody></table></section>
+<PageTitle>Product listings | FairField Admin</PageTitle>
+
+<header class="page-heading">
+    <div><span class="page-kicker">Marketplace moderation</span><h1>Product listings</h1><p>Create, review, update, and archive produce listings. Archived items can be restored at any time.</p></div>
+    <button class="admin-btn" @onclick="BeginAdd">+ Add listing</button>
+</header>
+
+@if (showForm)
+{
+    <section class="panel">
+        <div class="panel-heading"><div><span class="page-kicker">Listing details</span><h2>@(draft.Id == 0 ? "Add a product" : "Edit product")</h2></div></div>
+        @if (!string.IsNullOrWhiteSpace(formMessage)) { <div class="admin-message admin-message-error" role="alert">@formMessage</div> }
+        <div class="admin-form-grid">
+            <div class="admin-form-field"><label class="admin-field" for="product-name">Product name</label><input id="product-name" class="admin-input" @bind="draft.Name" placeholder="e.g. Fresh tomatoes" /></div>
+            <div class="admin-form-field"><label class="admin-field" for="product-category">Category</label><select id="product-category" class="admin-select" @bind="draft.Category">@foreach (var category in Data.Categories.Where(category => !Data.ArchivedCategories.Contains(category) || category == draft.Category)) { <option value="@category">@category</option> }</select></div>
+            <div class="admin-form-field"><label class="admin-field" for="product-price">Price (₱)</label><input id="product-price" class="admin-input" type="number" min="0.01" step="0.01" @bind="draft.Price" /></div>
+            <div class="admin-form-field"><label class="admin-field" for="product-unit">Unit</label><input id="product-unit" class="admin-input" @bind="draft.Unit" placeholder="kg, bundle, piece" /></div>
+            <div class="admin-form-field"><label class="admin-field" for="product-stock">Available stock</label><input id="product-stock" class="admin-input" type="number" min="0" step="1" @bind="draft.Stock" /></div>
+        </div>
+        <div class="admin-form-actions"><button class="admin-btn" @onclick="SaveProduct">Save listing</button><button class="admin-btn admin-btn-secondary" @onclick="CancelEdit">Cancel</button></div>
+    </section>
+}
+@if (!string.IsNullOrWhiteSpace(successMessage)) { <div class="admin-message" role="status">@successMessage</div> }
+
+<section class="panel">
+        <div class="panel-heading"><div><h2>Product listings</h2><p>@Data.Products.Count(product => !product.IsArchived) active · @Data.Products.Count(product => product.IsArchived) archived</p></div></div>
+    <div class="admin-toolbar">
+        <div class="admin-search"><input class="admin-input" @bind="search" placeholder="Search products" aria-label="Search product listings" /></div>
+        <div><select class="admin-select" @bind="archiveFilter" aria-label="Filter archived listings"><option value="Active">Active listings</option><option value="Archived">Archived listings</option><option value="All">All listings</option></select></div>
+        <div><select class="admin-select" @bind="selectedCategory" aria-label="Filter by category"><option value="">All categories</option>@foreach (var category in Data.Categories) { <option value="@category">@category</option> }</select></div>
+        <div><select class="admin-select" @bind="stockFilter" aria-label="Filter by stock"><option value="All">All stock</option><option value="Low">Low stock</option><option value="Healthy">Healthy stock</option></select></div>
+    </div>
+    @if (FilteredProducts.Any())
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Available stock</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @foreach (var product in FilteredProducts)
+                    {
+                        <tr @key="product.Id">
+                            <td><span class="cell-title">@product.Name</span></td><td>@product.Category</td><td>₱@product.Price.ToString("N2") / @product.Unit</td>
+                            <td><span class="status @(product.IsArchived ? "status-archived" : product.Stock <= 5 ? "status-low" : "status-active")">@(product.IsArchived ? "Archived" : $"{product.Stock} {(product.Stock == 1 ? "unit" : "units")}")</span></td>
+                            <td><div class="actions"><button class="admin-btn admin-btn-secondary admin-btn-small" @onclick="() => BeginEdit(product)">Edit</button>@if (product.IsArchived) { <button class="admin-btn admin-btn-small" @onclick="() => RestoreProduct(product)">Restore</button> } else { <button class="admin-btn admin-btn-danger admin-btn-small" @onclick="() => ArchiveProduct(product)">Archive</button> }</div></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="admin-empty">No product listings match these filters.</div>
+    }
+</section>
+
+@code {
+    private Product draft = new();
+    private bool showForm;
+    private string formMessage = string.Empty;
+    private string successMessage = string.Empty;
+    private string search = string.Empty;
+    private string selectedCategory = string.Empty;
+    private string stockFilter = "All";
+    private string archiveFilter = "Active";
+
+    private IEnumerable<Product> FilteredProducts => Data.Products.Where(product =>
+        (archiveFilter == "All" || (archiveFilter == "Archived" ? product.IsArchived : !product.IsArchived)) &&
+        (string.IsNullOrWhiteSpace(search) || product.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+        (string.IsNullOrWhiteSpace(selectedCategory) || product.Category == selectedCategory) &&
+        (stockFilter == "All" || (stockFilter == "Low" ? product.Stock <= 5 : product.Stock > 5)));
+
+    private void BeginAdd()
+    {
+        draft = new Product { Category = Data.Categories.FirstOrDefault(category => !Data.ArchivedCategories.Contains(category)) ?? string.Empty };
+        formMessage = string.Empty;
+        successMessage = string.Empty;
+        showForm = true;
+    }
+
+    private void BeginEdit(Product product)
+    {
+        draft = new Product { Id = product.Id, Name = product.Name, Category = product.Category, Price = product.Price, Unit = product.Unit, Stock = product.Stock, Photo = product.Photo, IsArchived = product.IsArchived };
+        formMessage = string.Empty;
+        successMessage = string.Empty;
+        showForm = true;
+    }
+
+    private void SaveProduct()
+    {
+        if (string.IsNullOrWhiteSpace(draft.Name) || string.IsNullOrWhiteSpace(draft.Category) || string.IsNullOrWhiteSpace(draft.Unit) || draft.Price <= 0 || draft.Stock < 0 || (!draft.IsArchived && Data.ArchivedCategories.Contains(draft.Category)))
+        {
+            formMessage = "Enter a product name, active category, unit, positive price, and non-negative stock amount.";
+            return;
+        }
+
+        var isNew = draft.Id == 0;
+        draft.Name = draft.Name.Trim();
+        draft.Category = draft.Category.Trim();
+        draft.Unit = draft.Unit.Trim();
+        Data.SaveProduct(draft);
+        successMessage = isNew ? "Product listing added." : "Product listing updated.";
+        formMessage = string.Empty;
+        showForm = false;
+    }
+
+    private void ArchiveProduct(Product product)
+    {
+        Data.ArchiveProduct(product.Id);
+        successMessage = $"{product.Name} was archived and can be restored later.";
+    }
+
+    private void RestoreProduct(Product product)
+    {
+        var categoryWasArchived = Data.ArchivedCategories.Contains(product.Category);
+        Data.RestoreProduct(product.Id);
+        successMessage = categoryWasArchived
+            ? $"{product.Name} and its archived {product.Category} category were restored."
+            : $"{product.Name} was restored to active listings.";
+    }
+
+    private void CancelEdit()
+    {
+        showForm = false;
+        formMessage = string.Empty;
+    }
+}

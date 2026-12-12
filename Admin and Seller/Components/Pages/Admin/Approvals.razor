@@ -2,5 +2,147 @@
 @layout AdminLayout
 @inject DemoDataService Data
 
-<div class="page-heading"><div class="eyebrow">SELLER VERIFICATION</div><h1>Seller Approvals</h1></div><section class="panel table-wrap"><table><thead><tr><th>Farm</th><th>Owner</th><th>Location</th><th>Contact</th><th>Status</th><th>Review</th></tr></thead><tbody>@foreach(var s in Data.Sellers){<tr><td>@s.FarmName<small>@s.Description</small></td><td>@s.Owner</td><td>@s.Location</td><td>@s.Contact</td><td>@s.Status</td><td><button @onclick="()=>Review(s,true)">Approve</button> <button class="secondary" @onclick="()=>Review(s,false)">Reject</button></td></tr>}</tbody></table></section>
-@code{void Review(Seller s,bool ok)=>s.Status=ok?"Approved":"Rejected";}
+<PageTitle>Seller approvals | FairField Admin</PageTitle>
+
+<header class="page-heading">
+    <div><span class="page-kicker">Seller verification</span><h1>Seller approvals</h1><p>Create or update seller records, review applications, and archive/restore records without permanently deleting them.</p></div>
+    <button class="admin-btn" @onclick="BeginAdd">+ Add seller</button>
+</header>
+
+@if (showForm)
+{
+    <section class="panel">
+        <div class="panel-heading"><div><span class="page-kicker">Farm profile</span><h2>@(draft.Id == 0 ? "Create seller record" : "Edit seller record")</h2></div></div>
+        @if (!string.IsNullOrWhiteSpace(formMessage)) { <div class="admin-message admin-message-error" role="alert">@formMessage</div> }
+        <div class="admin-form-grid">
+            <div class="admin-form-field"><label class="admin-field" for="farm-name">Farm name</label><input id="farm-name" class="admin-input" @bind="draft.FarmName" /></div>
+            <div class="admin-form-field"><label class="admin-field" for="seller-owner">Owner name</label><input id="seller-owner" class="admin-input" @bind="draft.Owner" /></div>
+            <div class="admin-form-field"><label class="admin-field" for="seller-location">Location</label><input id="seller-location" class="admin-input" @bind="draft.Location" /></div>
+            <div class="admin-form-field"><label class="admin-field" for="seller-contact">Contact</label><input id="seller-contact" class="admin-input" @bind="draft.Contact" /></div>
+            <div class="admin-form-field"><label class="admin-field" for="seller-description">Farm description</label><input id="seller-description" class="admin-input" @bind="draft.Description" /></div>
+            @if (draft.Id != 0)
+            {
+                <div class="admin-form-field"><label class="admin-field" for="seller-status">Application status</label><select id="seller-status" class="admin-select" @bind="draft.Status"><option>Pending</option><option>Approved</option><option>Rejected</option></select></div>
+            }
+        </div>
+        <div class="admin-form-actions"><button class="admin-btn" @onclick="SaveSeller">Save seller</button><button class="admin-btn admin-btn-secondary" @onclick="CancelEdit">Cancel</button></div>
+    </section>
+}
+@if (!string.IsNullOrWhiteSpace(successMessage)) { <div class="admin-message" role="status">@successMessage</div> }
+
+<section class="panel">
+    <div class="panel-heading"><div><h2>Seller records</h2><p>@Data.Sellers.Count(seller => !seller.IsArchived && seller.Status == "Pending") pending · @Data.Sellers.Count(seller => !seller.IsArchived) active · @Data.Sellers.Count(seller => seller.IsArchived) archived</p></div></div>
+    <div class="admin-toolbar">
+        <div class="admin-search"><input class="admin-input" @bind="search" placeholder="Search farms, owners, or locations" aria-label="Search seller applications" /></div>
+        <div><select class="admin-select" @bind="selectedStatus" aria-label="Filter by application status"><option value="All">All statuses</option><option value="Pending">Pending</option><option value="Approved">Approved</option><option value="Rejected">Rejected</option></select></div>
+        <div><select class="admin-select" @bind="archiveFilter" aria-label="Filter archived sellers"><option value="Active">Active sellers</option><option value="Archived">Archived sellers</option><option value="All">All sellers</option></select></div>
+    </div>
+    @if (FilteredSellers.Any())
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead><tr><th>Farm</th><th>Owner</th><th>Location</th><th>Contact</th><th>Status</th><th>Review</th></tr></thead>
+                <tbody>
+                    @foreach (var seller in FilteredSellers)
+                    {
+                        <tr @key="seller.Id">
+                            <td><span class="cell-title">@seller.FarmName</span><span class="cell-detail">@seller.Description</span></td>
+                            <td>@seller.Owner</td><td>@seller.Location</td><td>@seller.Contact</td>
+                            <td><span class="status @(seller.IsArchived ? "status-archived" : StatusClass(seller.Status))">@(seller.IsArchived ? "Archived" : seller.Status)</span></td>
+                            <td>
+                                <div class="actions">
+                                    <button class="admin-btn admin-btn-secondary admin-btn-small" @onclick="() => BeginEdit(seller)">Edit</button>
+                                    @if (seller.IsArchived)
+                                    {
+                                        <button class="admin-btn admin-btn-small" @onclick="() => Restore(seller)">Restore</button>
+                                    }
+                                    else
+                                    {
+                                        @if (seller.Status == "Pending")
+                                        {
+                                            <button class="admin-btn admin-btn-small" @onclick="() => Review(seller, true)">Approve</button><button class="admin-btn admin-btn-danger admin-btn-small" @onclick="() => Review(seller, false)">Reject</button>
+                                        }
+                                        <button class="admin-btn admin-btn-danger admin-btn-small" @onclick="() => Archive(seller)">Archive</button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="admin-empty">No seller applications match these filters.</div>
+    }
+</section>
+
+@code {
+    private string search = string.Empty;
+    private string selectedStatus = "All";
+    private string archiveFilter = "Active";
+    private Seller draft = new();
+    private bool showForm;
+    private string formMessage = string.Empty;
+    private string successMessage = string.Empty;
+
+    private IEnumerable<Seller> FilteredSellers => Data.Sellers.Where(seller =>
+        (archiveFilter == "All" || (archiveFilter == "Archived" ? seller.IsArchived : !seller.IsArchived)) &&
+        (selectedStatus == "All" || seller.Status == selectedStatus) &&
+        (string.IsNullOrWhiteSpace(search) || seller.FarmName.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || seller.Owner.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || seller.Location.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    private static string StatusClass(string status) => $"status-{status.ToLowerInvariant().Replace(' ', '-')}";
+
+    private void BeginAdd()
+    {
+        draft = new Seller();
+        formMessage = string.Empty;
+        successMessage = string.Empty;
+        showForm = true;
+    }
+
+    private void BeginEdit(Seller seller)
+    {
+        draft = new Seller { Id = seller.Id, FarmName = seller.FarmName, Owner = seller.Owner, Location = seller.Location, Contact = seller.Contact, Description = seller.Description, Status = seller.Status, IsArchived = seller.IsArchived };
+        formMessage = string.Empty;
+        successMessage = string.Empty;
+        showForm = true;
+    }
+
+    private void SaveSeller()
+    {
+        if (string.IsNullOrWhiteSpace(draft.FarmName) || string.IsNullOrWhiteSpace(draft.Owner) || string.IsNullOrWhiteSpace(draft.Location) || string.IsNullOrWhiteSpace(draft.Contact))
+        {
+            formMessage = "Farm name, owner, location, and contact are required.";
+            return;
+        }
+
+        var isNew = draft.Id == 0;
+        draft.FarmName = draft.FarmName.Trim();
+        draft.Owner = draft.Owner.Trim();
+        draft.Location = draft.Location.Trim();
+        draft.Contact = draft.Contact.Trim();
+        draft.Description = draft.Description.Trim();
+        Data.SaveSeller(draft);
+        successMessage = isNew ? "Seller record created." : "Seller record updated.";
+        showForm = false;
+        formMessage = string.Empty;
+    }
+
+    private void Archive(Seller seller)
+    {
+        Data.ArchiveSeller(seller.Id);
+        successMessage = $"{seller.FarmName} was archived and can be restored later.";
+    }
+
+    private void Restore(Seller seller)
+    {
+        Data.RestoreSeller(seller.Id);
+        successMessage = $"{seller.FarmName} was restored.";
+    }
+
+    private void CancelEdit() => showForm = false;
+
+    private static void Review(Seller seller, bool approve) => seller.Status = approve ? "Approved" : "Rejected";
+}

@@ -1,2 +1,71 @@
 @inherits LayoutComponentBase
-<ManagementShell Area="ADMINISTRATION">@Body</ManagementShell>
+@inject DemoDataService Data
+
+<div class="admin-shell">
+    <aside class="admin-sidebar@(isMenuOpen ? " is-open" : string.Empty)">
+        <a class="admin-brand" href="/admin/dashboard" @onclick="CloseMenu">
+            <span class="admin-logo">f.</span>
+            <span class="admin-brand-copy">
+                <strong>FairField</strong>
+                <small>FARMERS MARKETPLACE</small>
+            </span>
+        </a>
+
+        <span class="admin-sidebar-label">Workspace</span>
+        <nav class="admin-nav" aria-label="Admin navigation">
+            <NavLink class="admin-nav-link" href="/admin/dashboard" Match="NavLinkMatch.All" @onclick="CloseMenu">
+                <span class="admin-nav-icon" aria-hidden="true">⌂</span> Overview
+            </NavLink>
+            <NavLink class="admin-nav-link" href="/admin/approvals" @onclick="CloseMenu">
+                <span class="admin-nav-icon" aria-hidden="true">✓</span> Seller approvals
+                @if (Data.Sellers.Count(seller => !seller.IsArchived && seller.Status == "Pending") > 0)
+                {
+                    <span class="nav-count">@Data.Sellers.Count(seller => !seller.IsArchived && seller.Status == "Pending")</span>
+                }
+            </NavLink>
+            <NavLink class="admin-nav-link" href="/admin/products" @onclick="CloseMenu">
+                <span class="admin-nav-icon" aria-hidden="true">▤</span> Product listings
+            </NavLink>
+            <NavLink class="admin-nav-link" href="/admin/users" @onclick="CloseMenu">
+                <span class="admin-nav-icon" aria-hidden="true">♙</span> User accounts
+            </NavLink>
+            <NavLink class="admin-nav-link" href="/admin/categories-delivery" @onclick="CloseMenu">
+                <span class="admin-nav-icon" aria-hidden="true">⚙</span> Marketplace settings
+            </NavLink>
+        </nav>
+
+        <div class="admin-sidebar-footer">
+            <span class="admin-live-dot" aria-hidden="true"></span>
+            <div><strong>Admin workspace</strong><small>Marketplace management</small></div>
+        </div>
+    </aside>
+
+    <div class="admin-main">
+        <header class="admin-topbar">
+            <button class="admin-menu-toggle" type="button" aria-label="Toggle admin menu" aria-expanded="@isMenuOpen" @onclick="ToggleMenu">
+                <span></span><span></span><span></span>
+            </button>
+            <div class="admin-topbar-context">
+                <span>FairField marketplace</span>
+                <strong>Administration</strong>
+            </div>
+            <div class="admin-user">
+                <span class="admin-avatar" aria-hidden="true">AD</span>
+                <span class="admin-user-copy"><strong>Administrator</strong><small>Platform management</small></span>
+            </div>
+        </header>
+
+        <main class="admin-content">
+            @Body
+        </main>
+        <footer class="admin-footer">FairField Marketplace <span aria-hidden="true">·</span> Admin workspace</footer>
+    </div>
+</div>
+
+@code {
+    private bool isMenuOpen;
+
+    private void ToggleMenu() => isMenuOpen = !isMenuOpen;
+
+    private void CloseMenu() => isMenuOpen = false;
+}
