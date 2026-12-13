@@ -14,6 +14,8 @@ public class AdminUserItem
     public string? Municipality { get; set; }
     public bool IsArchived { get; set; }
     public DateTime CreatedAt { get; set; }
+    public string? SellerStatus { get; set; }
+    public DateTime? SellerRequestedAt { get; set; }
     public string FullName => $"{FirstName} {LastName}".Trim();
 }
 
@@ -31,26 +33,6 @@ public class AdminProductItem
     public bool Featured { get; set; }
     public string FeaturedRequestStatus { get; set; } = "None";
     public bool IsArchived { get; set; }
-}
-
-public class AdminSellerVerificationItem
-{
-    public int Id { get; set; }
-    public int SellerUserId { get; set; }
-    public string SellerName { get; set; } = "";
-    public string Email { get; set; } = "";
-    public string GovernmentIdType { get; set; } = "";
-    public string GovernmentIdDocumentUrl { get; set; } = "";
-    public string GeographicAddress { get; set; } = "";
-    public string ContactDetails { get; set; } = "";
-    public string RsbsaRegistration { get; set; } = "";
-    public string RsbsaDocumentUrl { get; set; } = "";
-    public string AgricultureCertificationType { get; set; } = "";
-    public string AgricultureOrganization { get; set; } = "";
-    public string AgricultureDocumentUrl { get; set; } = "";
-    public DateTime SubmittedAt { get; set; }
-    public string Status { get; set; } = "Pending";
-    public string AdminNotes { get; set; } = "";
 }
 
 public class CategoryItem
@@ -87,10 +69,9 @@ public class AdminApiService
     private readonly HttpClient _http;
 
     public bool IsLoading { get; private set; }
+    public bool IsLoadingSellerEligibility { get; private set; }
     public List<AdminUserItem> Users { get; private set; } = new();
     public List<AdminProductItem> Products { get; private set; } = new();
-    public List<AdminSellerVerificationItem> SellerVerifications { get; private set; } = new();
-    public bool IsLoadingSellerVerifications { get; private set; }
     public List<AdminOrderItem> Orders { get; private set; } = new();
     public List<DeliveryRateItem> DeliveryRates { get; private set; } = new();
     public List<CategoryItem> Categories { get; private set; } = new();
@@ -101,7 +82,6 @@ public class AdminApiService
     {
         _http = httpClientFactory.CreateClient("FarmApi");
     }
-
     public async Task LoadAllAsync()
     {
         IsLoading = true;
@@ -110,11 +90,14 @@ public class AdminApiService
 
         try
         {
-            var usersTask = _http.GetFromJsonAsync<List<AdminUserItem>>("api/admin/users");
-            var productsTask = _http.GetFromJsonAsync<List<AdminProductItem>>("api/admin/products");
-            var ordersTask = _http.GetFromJsonAsync<List<AdminOrderItem>>("api/admin/orders");
-            var deliveryRatesTask = _http.GetFromJsonAsync<List<DeliveryRateItem>>("api/delivery-rates");
-            var categoriesTask = _http.GetFromJsonAsync<List<CategoryItem>>("api/categories");
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+
+            var usersTask = _http.GetFromJsonAsync<List<AdminUserItem>>("api/admin/users", cts.Token);
+            var productsTask = _http.GetFromJsonAsync<List<AdminProductItem>>("api/admin/products", cts.Token);
+            var ordersTask = _http.GetFromJsonAsync<List<AdminOrderItem>>("api/admin/orders", cts.Token);
+            var deliveryRatesTask = _http.GetFromJsonAsync<List<DeliveryRateItem>>("api/delivery-rates", cts.Token);
+            var categoriesTask = _http.GetFromJsonAsync<List<CategoryItem>>("api/categories", cts.Token);
+
             await Task.WhenAll(usersTask, productsTask, ordersTask, deliveryRatesTask, categoriesTask);
 
             Users = usersTask.Result ?? new();
@@ -122,6 +105,10 @@ public class AdminApiService
             Orders = ordersTask.Result ?? new();
             DeliveryRates = deliveryRatesTask.Result ?? new();
             Categories = categoriesTask.Result ?? new();
+        }
+        catch (OperationCanceledException)
+        {
+            LastError = "Request timed out while loading admin data. Check that FarmDatabaseAPI is running.";
         }
         catch (Exception ex)
         {
@@ -133,6 +120,7 @@ public class AdminApiService
             OnChange?.Invoke();
         }
     }
+
 
     public async Task<(bool Success, string Message)> SetProductFeaturedAsync(int productId, bool featured)
     {
@@ -200,23 +188,28 @@ public class AdminApiService
         }
     }
 
-    public async Task<(bool Success, string Message)> LoadSellerVerificationsAsync()
+    public async Task<(bool Success, string Message)> LoadSellerEligibilityAsync()
     {
-        IsLoadingSellerVerifications = true;
+        IsLoadingSellerEligibility = true;
         OnChange?.Invoke();
 
         try
         {
-            using var response = await _http.GetAsync("api/admin/seller-verifications");
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var response = await _http.GetAsync("api/admin/users", cts.Token);
             if (!response.IsSuccessStatusCode)
                 return (false, await ReadErrorAsync(response));
 
-            var verifications = await response.Content.ReadFromJsonAsync<List<AdminSellerVerificationItem>>();
-            if (verifications is null)
-                return (false, "The API returned no seller verification data.");
+            var users = await response.Content.ReadFromJsonAsync<List<AdminUserItem>>(cancellationToken: cts.Token);
+            if (users is null)
+                return (false, "The API returned no user eligibility data.");
 
-            SellerVerifications = verifications;
-            return (true, "Seller verification requests refreshed.");
+            Users = users;
+            return (true, "Seller eligibility requests refreshed.");
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, "Timed out waiting for seller eligibility data. Check that FarmDatabaseAPI is running.");
         }
         catch (Exception ex)
         {
@@ -224,33 +217,35 @@ public class AdminApiService
         }
         finally
         {
-            IsLoadingSellerVerifications = false;
+            IsLoadingSellerEligibility = false;
             OnChange?.Invoke();
         }
     }
 
-    public async Task<(bool Success, string Message)> ReviewSellerVerificationAsync(int verificationId, string status, string adminNotes)
-    {
-        if (status is not ("Approved" or "Rejected"))
-            return (false, "Choose whether to approve or reject this seller verification.");
 
+    public async Task<(bool Success, string Message)> SetSellerEligibilityAsync(int userId, bool approve)
+    {
         try
         {
             using var response = await _http.PutAsJsonAsync(
-                $"api/admin/seller-verifications/{verificationId}/review",
-                new { Status = status, AdminNotes = adminNotes.Trim() });
+                $"api/admin/users/{userId}/seller-approval",
+                new { Approve = approve });
             if (!response.IsSuccessStatusCode)
                 return (false, await ReadErrorAsync(response));
 
-            var target = SellerVerifications.FirstOrDefault(item => item.Id == verificationId);
+            var target = Users.FirstOrDefault(user => user.Id == userId);
             if (target is not null)
             {
-                target.Status = status;
-                target.AdminNotes = adminNotes.Trim();
+                if (approve)
+                    target.Role = "Farmer / Producer";
+                else if (target.Role == "Farmer / Producer")
+                    target.Role = "Consumer";
+
+                target.SellerStatus = approve ? "Approved" : "Declined";
             }
 
             OnChange?.Invoke();
-            return (true, status == "Approved" ? "Seller verification approved." : "Seller verification rejected.");
+            return (true, approve ? "Seller eligibility approved." : "Seller eligibility declined.");
         }
         catch (Exception ex)
         {

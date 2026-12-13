@@ -24,7 +24,7 @@ public static class MauiProgram
         builder.Services.AddHttpClient("FarmApi", client =>
         {
             client.BaseAddress = new Uri(baseUrl);
-            client.Timeout = TimeSpan.FromSeconds(60);
+            client.Timeout = TimeSpan.FromSeconds(10);
             client.DefaultRequestVersion = System.Net.HttpVersion.Version11;
             client.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact;
         });
