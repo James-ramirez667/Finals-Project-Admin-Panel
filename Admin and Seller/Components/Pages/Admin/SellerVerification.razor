@@ -1,102 +1,214 @@
 @page "/admin/seller-verification"
-@layout AdminLayout
 @inject AdminApiService Api
+@implements IDisposable
 
-<PageTitle>Seller eligibility | FairField Admin</PageTitle>
+<div class="page-heading">
+    <div>
+        <span class="page-kicker">SELLER VERIFICATION</span>
+        <h1>Seller eligibility</h1>
+        <p>Inspect uploaded Government IDs, RSBSA records, and certifications before granting farmer access.</p>
+    </div>
+    <button type="button" class="admin-btn admin-btn-secondary" disabled="@Api.IsLoadingVerifications" @onclick="RefreshAsync">
+        @(Api.IsLoadingVerifications ? "Refreshing..." : "Refresh")
+    </button>
+</div>
 
-<header class="page-heading">
-    <div><span class="page-kicker">Seller eligibility</span><h1>Seller eligibility</h1><p>Review seller requests and approve eligible Farmer / Producer accounts.</p></div>
-    <button class="admin-btn admin-btn-secondary" @onclick="RefreshAsync" disabled="@Api.IsLoadingSellerEligibility">@(Api.IsLoadingSellerEligibility ? "Refreshing..." : "Refresh")</button>
-</header>
-@if (!string.IsNullOrWhiteSpace(message))
+@if (!string.IsNullOrWhiteSpace(feedbackMessage))
 {
-    <div class="admin-message @(hasError ? "admin-message-error" : string.Empty)" role="@(hasError ? "alert" : "status")">@message</div>
+    <p class="admin-message @(feedbackError ? "admin-message-error" : "")">@feedbackMessage</p>
 }
 
 <section class="panel">
-    <div class="panel-heading"><div><h2>Seller requests</h2><p>@RequestedUsers.Count(user => IsStatus(user, "Pending")) pending · @RequestedUsers.Count() total</p></div></div>
-    <div class="admin-toolbar">
-        <div class="admin-search"><input class="admin-input" @bind="search" placeholder="Search by name, email, phone, or municipality" aria-label="Search seller eligibility requests" /></div>
-        <div><select class="admin-select" @bind="statusFilter" aria-label="Filter by seller eligibility status"><option value="Pending">Pending review</option><option value="All">All requests</option><option value="Approved">Approved</option><option value="Declined">Declined</option></select></div>
+    <div class="panel-heading">
+        <div>
+            <h2>Submitted seller applications</h2>
+            <p>Review supporting documents and approve or decline producer access.</p>
+        </div>
     </div>
-    @if (Api.IsLoadingSellerEligibility)
+
+    <div class="admin-toolbar">
+        <div class="admin-search">
+            <input type="text"
+                   class="admin-input"
+                   placeholder="Search by full name, username, email, or address..."
+                   @bind="searchQuery"
+                   @bind:event="oninput" />
+        </div>
+        <div style="min-width: 190px;">
+            <select class="admin-select" @bind="selectedFilter">
+                <option value="Pending">Pending (@GetCountForTab("Pending"))</option>
+                <option value="Approved">Approved (@GetCountForTab("Approved"))</option>
+                <option value="Declined">Declined (@GetCountForTab("Declined"))</option>
+                <option value="All">All (@GetCountForTab("All"))</option>
+            </select>
+        </div>
+    </div>
+
+    @if (Api.IsLoadingVerifications && !Api.SellerVerifications.Any())
     {
-        <div class="admin-empty">Loading seller eligibility requests...</div>
+        <div class="admin-empty">Loading seller verification submissions...</div>
     }
-    else if (FilteredUsers.Any())
+    else if (!FilteredSubmissions.Any())
+    {
+        <div class="admin-empty">No @selectedFilter.ToLower() seller verification submissions found.</div>
+    }
+    else
     {
         <div class="verification-list">
-            @foreach (var user in FilteredUsers)
+            @foreach (var item in FilteredSubmissions)
             {
-                <article class="verification-card" @key="user.Id">
+                <article class="verification-card">
                     <div class="verification-heading">
-                        <div><h3>@DisplayName(user)</h3><span class="cell-detail">Account #@user.Id · Requested @(user.SellerRequestedAt is DateTime requestedAt ? requestedAt.ToLocalTime().ToString("g") : "—")</span></div>
-                        <span class="status @(StatusClass(user.SellerStatus))">@DisplayStatus(user.SellerStatus)</span>
+                        <div>
+                            <h3>@item.FullName</h3>
+                            <span class="cell-detail">
+                                @@@item.Username &bull; @item.Email &bull; Submitted @item.SubmittedAt.ToLocalTime().ToString("MMM dd, yyyy hh:mm tt")
+                            </span>
+                        </div>
+                        <span class="status @GetStatusClass(item.Status)">@item.Status</span>
                     </div>
+
                     <div class="verification-details">
-                        <div><span class="verification-label">Email</span><span>@ValueOrMissing(user.Email)</span></div>
-                        <div><span class="verification-label">Contact number</span><span>@ValueOrMissing(user.MobileNumber)</span></div>
-                        <div><span class="verification-label">Municipality</span><span>@ValueOrMissing(user.Municipality)</span></div>
-                        <div><span class="verification-label">Current account role</span><span>@ValueOrMissing(user.Role)</span></div>
+                        <div>
+                            <span class="verification-label">Contact number</span>
+                            <span>@item.ContactNumber</span>
+                        </div>
+                        <div>
+                            <span class="verification-label">Geographic address</span>
+                            <span>@item.GeographicAddress</span>
+                        </div>
+                        <div>
+                            <span class="verification-label">Government ID (@item.GovernmentIdType)</span>
+                            @if (!string.IsNullOrWhiteSpace(item.GovernmentIdFilePath))
+                            {
+                                <a class="verification-document" href="@Api.GetDocumentUrl(item.GovernmentIdFilePath)" target="_blank">
+                                    View Government ID ↗
+                                </a>
+                            }
+                            else
+                            {
+                                <span>Not provided</span>
+                            }
+                        </div>
+                        <div>
+                            <span class="verification-label">Agricultural verification</span>
+                            @if (!string.IsNullOrWhiteSpace(item.RsbsaFilePath))
+                            {
+                                <a class="verification-document" href="@Api.GetDocumentUrl(item.RsbsaFilePath)" target="_blank">
+                                    View RSBSA Confirmation ↗
+                                </a>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(item.EndorsementFilePath))
+                            {
+                                <a class="verification-document" href="@Api.GetDocumentUrl(item.EndorsementFilePath)" target="_blank">
+                                    View Agriculture Certification ↗
+                                </a>
+                            }
+                            @if (string.IsNullOrWhiteSpace(item.RsbsaFilePath) && string.IsNullOrWhiteSpace(item.EndorsementFilePath))
+                            {
+                                <span>No agricultural document attached</span>
+                            }
+                        </div>
                     </div>
-                    @if (IsStatus(user, "Pending"))
+
+                    @if (string.Equals(item.Status, "Pending", StringComparison.OrdinalIgnoreCase))
                     {
                         <div class="verification-review">
+                            <label class="admin-field" for="remarks-@item.Id">Admin review remarks (optional)</label>
+                            <textarea id="remarks-@item.Id"
+                                      class="admin-input verification-note"
+                                      placeholder="Add notes or reason for declining..."
+                                      @onchange="e => remarksMap[item.Id] = e.Value?.ToString() ?? string.Empty">@GetRemarks(item.Id)</textarea>
+
                             <div class="actions">
-                                <button class="admin-btn" disabled="@(workingUserId == user.Id)" @onclick="() => ReviewAsync(user, true)">Approve seller</button>
-                                <button class="admin-btn admin-btn-danger" disabled="@(workingUserId == user.Id)" @onclick="() => ReviewAsync(user, false)">Decline request</button>
+                                <button type="button"
+                                        class="admin-btn"
+                                        disabled="@(processingId == item.Id)"
+                                        @onclick="() => ReviewAsync(item.Id, true)">
+                                    @(processingId == item.Id ? "Saving..." : "Approve seller")
+                                </button>
+                                <button type="button"
+                                        class="admin-btn admin-btn-danger"
+                                        disabled="@(processingId == item.Id)"
+                                        @onclick="() => ReviewAsync(item.Id, false)">
+                                    Decline
+                                </button>
                             </div>
                         </div>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(item.AdminRemarks))
+                    {
+                        <p class="verification-notes">
+                            <strong>Admin remarks:</strong> @item.AdminRemarks
+                        </p>
                     }
                 </article>
             }
         </div>
     }
-    else
-    {
-        <div class="admin-empty">@(string.IsNullOrWhiteSpace(search) ? "No seller requests match this status." : "No seller requests match your search.")</div>
-    }
 </section>
 
 @code {
-    private string search = string.Empty;
-    private string statusFilter = "Pending";
-    private string message = string.Empty;
-    private bool hasError;
-    private int? workingUserId;
+    private string selectedFilter = "Pending";
+    private string searchQuery = "";
+    private string? feedbackMessage;
+    private bool feedbackError;
+    private int? processingId;
+    private readonly Dictionary<int, string> remarksMap = new();
 
-    private IEnumerable<AdminUserItem> RequestedUsers => Api.Users.Where(user => !string.IsNullOrWhiteSpace(user.SellerStatus));
-    private IEnumerable<AdminUserItem> FilteredUsers => RequestedUsers.Where(user =>
-        (statusFilter == "All" || IsStatus(user, statusFilter)) &&
-        (string.IsNullOrWhiteSpace(search) || DisplayName(user).Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || user.Email.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || user.MobileNumber.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || (user.Municipality?.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) ?? false)));
+    private IEnumerable<SellerVerificationRecord> FilteredSubmissions =>
+        Api.SellerVerifications
+            .Where(v => selectedFilter == "All" || string.Equals(v.Status, selectedFilter, StringComparison.OrdinalIgnoreCase))
+            .Where(v => string.IsNullOrWhiteSpace(searchQuery) ||
+                        v.FullName.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                        v.Username.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                        v.Email.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                        v.GeographicAddress.Contains(searchQuery, StringComparison.OrdinalIgnoreCase));
 
-    protected override async Task OnInitializedAsync() => await RefreshAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        Api.OnChange += HandleStateChanged;
+        await RefreshAsync();
+    }
 
     private async Task RefreshAsync()
     {
-        var result = await Api.LoadSellerEligibilityAsync();
-        message = result.Message;
-        hasError = !result.Success;
+        var (success, message) = await Api.LoadSellerVerificationsAsync();
+        if (!success)
+        {
+            feedbackError = true;
+            feedbackMessage = message;
+        }
     }
 
-    private async Task ReviewAsync(AdminUserItem user, bool approve)
+    private async Task ReviewAsync(int verificationId, bool approve)
     {
-        workingUserId = user.Id;
-        var result = await Api.SetSellerEligibilityAsync(user.Id, approve);
-        message = result.Message;
-        hasError = !result.Success;
-        workingUserId = null;
+        processingId = verificationId;
+        feedbackMessage = null;
+
+        var remarks = GetRemarks(verificationId);
+        var (success, message) = await Api.ReviewSellerVerificationAsync(verificationId, approve, remarks);
+
+        feedbackError = !success;
+        feedbackMessage = message;
+        processingId = null;
     }
 
-    private static bool IsStatus(AdminUserItem user, string status) => string.Equals(user.SellerStatus, status, StringComparison.OrdinalIgnoreCase);
-    private static string DisplayName(AdminUserItem user) => string.IsNullOrWhiteSpace(user.FullName) ? user.Username : user.FullName;
-    private static string DisplayStatus(string? status) => string.IsNullOrWhiteSpace(status) ? "No request" : status;
-    private static string ValueOrMissing(string? value) => string.IsNullOrWhiteSpace(value) ? "Not provided" : value;
+    private string GetRemarks(int id) => remarksMap.TryGetValue(id, out var val) ? val : "";
 
-    private static string StatusClass(string? status) => status?.ToLowerInvariant() switch
+    private int GetCountForTab(string tab) =>
+        tab == "All"
+            ? Api.SellerVerifications.Count
+            : Api.SellerVerifications.Count(v => string.Equals(v.Status, tab, StringComparison.OrdinalIgnoreCase));
+
+    private static string GetStatusClass(string status) => status.ToLowerInvariant() switch
     {
         "approved" => "status-approved",
         "declined" => "status-rejected",
-        _ => "status-pending"
+        _ => ""
     };
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Api.OnChange -= HandleStateChanged;
 }

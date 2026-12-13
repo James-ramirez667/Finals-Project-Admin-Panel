@@ -42,6 +42,7 @@ public class CategoryItem
     public string Summary { get; set; } = "";
     public bool IsArchived { get; set; }
 }
+
 public class AdminOrderItem
 {
     public int Id { get; set; }
@@ -64,17 +65,38 @@ public class DeliveryRateItem
     public bool IsActive { get; set; }
 }
 
+public sealed class SellerVerificationRecord
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    public string Username { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string FullName { get; set; } = "";
+    public string ContactNumber { get; set; } = "";
+    public string GeographicAddress { get; set; } = "";
+    public string GovernmentIdType { get; set; } = "";
+    public string GovernmentIdFilePath { get; set; } = "";
+    public string? RsbsaFilePath { get; set; }
+    public string? EndorsementFilePath { get; set; }
+    public string Status { get; set; } = "Pending";
+    public string? AdminRemarks { get; set; }
+    public DateTime SubmittedAt { get; set; }
+    public DateTime? ReviewedAt { get; set; }
+}
+
 public class AdminApiService
 {
     private readonly HttpClient _http;
 
     public bool IsLoading { get; private set; }
     public bool IsLoadingSellerEligibility { get; private set; }
+    public bool IsLoadingVerifications { get; private set; }
     public List<AdminUserItem> Users { get; private set; } = new();
     public List<AdminProductItem> Products { get; private set; } = new();
     public List<AdminOrderItem> Orders { get; private set; } = new();
     public List<DeliveryRateItem> DeliveryRates { get; private set; } = new();
     public List<CategoryItem> Categories { get; private set; } = new();
+    public List<SellerVerificationRecord> SellerVerifications { get; private set; } = new();
     public string? LastError { get; private set; }
     public event Action? OnChange;
 
@@ -82,6 +104,7 @@ public class AdminApiService
     {
         _http = httpClientFactory.CreateClient("FarmApi");
     }
+
     public async Task LoadAllAsync()
     {
         IsLoading = true;
@@ -120,7 +143,6 @@ public class AdminApiService
             OnChange?.Invoke();
         }
     }
-
 
     public async Task<(bool Success, string Message)> SetProductFeaturedAsync(int productId, bool featured)
     {
@@ -222,7 +244,6 @@ public class AdminApiService
         }
     }
 
-
     public async Task<(bool Success, string Message)> SetSellerEligibilityAsync(int userId, bool approve)
     {
         try
@@ -251,6 +272,77 @@ public class AdminApiService
         {
             return (false, ex.InnerException?.Message ?? ex.Message);
         }
+    }
+
+    public async Task<(bool Success, string Message)> LoadSellerVerificationsAsync()
+    {
+        IsLoadingVerifications = true;
+        OnChange?.Invoke();
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var list = await _http.GetFromJsonAsync<List<SellerVerificationRecord>>(
+                "api/admin/seller-verifications",
+                cts.Token);
+
+            SellerVerifications = list ?? new();
+            return (true, "Seller verification submissions loaded.");
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, "Timed out while loading seller verifications.");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.InnerException?.Message ?? ex.Message);
+        }
+        finally
+        {
+            IsLoadingVerifications = false;
+            OnChange?.Invoke();
+        }
+    }
+
+    public async Task<(bool Success, string Message)> ReviewSellerVerificationAsync(
+        int verificationId,
+        bool approve,
+        string? remarks = null)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            using var response = await _http.PutAsJsonAsync(
+                $"api/admin/seller-verifications/{verificationId}/review",
+                new { Approve = approve, Remarks = remarks },
+                cts.Token);
+
+            if (!response.IsSuccessStatusCode)
+                return (false, await ReadErrorAsync(response));
+
+            await LoadSellerVerificationsAsync();
+            await LoadSellerEligibilityAsync();
+
+            return (true, approve
+                ? "Seller verification approved. User promoted to Farmer / Producer."
+                : "Seller verification declined.");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.InnerException?.Message ?? ex.Message);
+        }
+    }
+
+    public string GetDocumentUrl(string? relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath))
+            return "";
+
+        if (Uri.TryCreate(relativePath, UriKind.Absolute, out _))
+            return relativePath;
+
+        var baseUri = _http.BaseAddress?.ToString().TrimEnd('/') ?? "";
+        return $"{baseUri}/{relativePath.TrimStart('/')}";
     }
 
     public async Task<(bool Success, string Message)> CreateDeliveryRateAsync(string municipality, decimal fee)
