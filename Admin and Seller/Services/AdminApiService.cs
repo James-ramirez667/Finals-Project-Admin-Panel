@@ -33,6 +33,26 @@ public class AdminProductItem
     public bool IsArchived { get; set; }
 }
 
+public class AdminSellerVerificationItem
+{
+    public int Id { get; set; }
+    public int SellerUserId { get; set; }
+    public string SellerName { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string GovernmentIdType { get; set; } = "";
+    public string GovernmentIdDocumentUrl { get; set; } = "";
+    public string GeographicAddress { get; set; } = "";
+    public string ContactDetails { get; set; } = "";
+    public string RsbsaRegistration { get; set; } = "";
+    public string RsbsaDocumentUrl { get; set; } = "";
+    public string AgricultureCertificationType { get; set; } = "";
+    public string AgricultureOrganization { get; set; } = "";
+    public string AgricultureDocumentUrl { get; set; } = "";
+    public DateTime SubmittedAt { get; set; }
+    public string Status { get; set; } = "Pending";
+    public string AdminNotes { get; set; } = "";
+}
+
 public class CategoryItem
 {
     public int Id { get; set; }
@@ -69,6 +89,8 @@ public class AdminApiService
     public bool IsLoading { get; private set; }
     public List<AdminUserItem> Users { get; private set; } = new();
     public List<AdminProductItem> Products { get; private set; } = new();
+    public List<AdminSellerVerificationItem> SellerVerifications { get; private set; } = new();
+    public bool IsLoadingSellerVerifications { get; private set; }
     public List<AdminOrderItem> Orders { get; private set; } = new();
     public List<DeliveryRateItem> DeliveryRates { get; private set; } = new();
     public List<CategoryItem> Categories { get; private set; } = new();
@@ -171,6 +193,64 @@ public class AdminApiService
 
             OnChange?.Invoke();
             return (true, isArchived ? "User archived." : "User restored.");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.InnerException?.Message ?? ex.Message);
+        }
+    }
+
+    public async Task<(bool Success, string Message)> LoadSellerVerificationsAsync()
+    {
+        IsLoadingSellerVerifications = true;
+        OnChange?.Invoke();
+
+        try
+        {
+            using var response = await _http.GetAsync("api/admin/seller-verifications");
+            if (!response.IsSuccessStatusCode)
+                return (false, await ReadErrorAsync(response));
+
+            var verifications = await response.Content.ReadFromJsonAsync<List<AdminSellerVerificationItem>>();
+            if (verifications is null)
+                return (false, "The API returned no seller verification data.");
+
+            SellerVerifications = verifications;
+            return (true, "Seller verification requests refreshed.");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.InnerException?.Message ?? ex.Message);
+        }
+        finally
+        {
+            IsLoadingSellerVerifications = false;
+            OnChange?.Invoke();
+        }
+    }
+
+    public async Task<(bool Success, string Message)> ReviewSellerVerificationAsync(int verificationId, string status, string adminNotes)
+    {
+        if (status is not ("Approved" or "Rejected"))
+            return (false, "Choose whether to approve or reject this seller verification.");
+
+        try
+        {
+            using var response = await _http.PutAsJsonAsync(
+                $"api/admin/seller-verifications/{verificationId}/review",
+                new { Status = status, AdminNotes = adminNotes.Trim() });
+            if (!response.IsSuccessStatusCode)
+                return (false, await ReadErrorAsync(response));
+
+            var target = SellerVerifications.FirstOrDefault(item => item.Id == verificationId);
+            if (target is not null)
+            {
+                target.Status = status;
+                target.AdminNotes = adminNotes.Trim();
+            }
+
+            OnChange?.Invoke();
+            return (true, status == "Approved" ? "Seller verification approved." : "Seller verification rejected.");
         }
         catch (Exception ex)
         {

@@ -20,6 +20,14 @@
             </NavLink>
             <NavLink class="admin-nav-link" href="/admin/products" @onclick="CloseMenu"><span class="admin-nav-icon" aria-hidden="true">▤</span> Product listings</NavLink>
             <NavLink class="admin-nav-link" href="/admin/users" @onclick="CloseMenu"><span class="admin-nav-icon" aria-hidden="true">♙</span> User accounts</NavLink>
+            <NavLink class="admin-nav-link" href="/admin/seller-verification" @onclick="CloseMenu"><span class="admin-nav-icon" aria-hidden="true">♧</span> Seller verification</NavLink>
+            <NavLink class="admin-nav-link" href="/admin/archive" @onclick="CloseMenu">
+                <span class="admin-nav-icon" aria-hidden="true">▣</span> Archive
+                @if (Api.Products.Count(product => product.IsArchived) + Api.Users.Count(user => user.IsArchived) > 0)
+                {
+                    <span class="nav-count">@(Api.Products.Count(product => product.IsArchived) + Api.Users.Count(user => user.IsArchived))</span>
+                }
+            </NavLink>
             <NavLink class="admin-nav-link" href="/admin/categories-delivery" @onclick="CloseMenu"><span class="admin-nav-icon" aria-hidden="true">⚙</span> Marketplace settings</NavLink>
         </nav>
         <div class="admin-sidebar-footer"><span class="admin-live-dot" aria-hidden="true"></span><div><strong>Standalone admin</strong><small>Marketplace management</small></div></div>

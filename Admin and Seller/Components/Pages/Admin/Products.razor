@@ -1,12 +1,13 @@
 @page "/admin/products"
 @layout AdminLayout
 @inject AdminApiService Api
+@inject NavigationManager Navigation
 
 <PageTitle>Product listings | FairField Admin</PageTitle>
 
 <header class="page-heading">
     <div><span class="page-kicker">Marketplace moderation</span><h1>Product listings</h1><p>Review live product records and archive or restore listings through the API.</p></div>
-    <button class="admin-btn admin-btn-secondary" @onclick="Api.LoadAllAsync" disabled="@Api.IsLoading">@(Api.IsLoading ? "Refreshing..." : "Refresh")</button>
+    <div class="actions"><a class="admin-btn admin-btn-secondary" href="/admin/archive">View archive</a><button class="admin-btn admin-btn-secondary" @onclick="Api.LoadAllAsync" disabled="@Api.IsLoading">@(Api.IsLoading ? "Refreshing..." : "Refresh")</button></div>
 </header>
 @if (!string.IsNullOrWhiteSpace(message))
 {
@@ -28,25 +29,14 @@
     else if (FilteredProducts.Any())
     {
         <div class="admin-table-wrap"><table class="admin-table">
-            <thead><tr><th>Product</th><th>Seller</th><th>Category</th><th>Price</th><th>Stock</th><th>Featured</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Product</th><th>Seller</th><th>Category</th><th>Price</th><th>Stock</th><th>Action</th></tr></thead>
             <tbody>
                 @foreach (var product in FilteredProducts)
                 {
                     <tr @key="product.Id">
                         <td><span class="cell-title">@product.Name</span><span class="cell-detail">#@product.Id</span></td><td><span class="cell-title">@product.Seller</span><span class="cell-detail">@product.Location</span></td><td>@product.Category</td><td>₱@product.Price.ToString("N2") / @product.Unit</td>
                         <td><span class="status @(product.IsArchived ? "status-archived" : product.Stock <= 5 ? "status-low" : "status-active")">@(product.IsArchived ? "Archived" : $"{product.Stock} {(product.Stock == 1 ? "unit" : "units")}")</span></td>
-                        <td>@(product.Featured ? "Yes" : product.FeaturedRequestStatus)</td>
-                        <td><div class="actions">
-                            @if (product.IsArchived)
-                            {
-                                <button class="admin-btn admin-btn-small" disabled="@(workingProductId == product.Id)" @onclick="() => SetArchivedAsync(product, false)">Restore</button>
-                            }
-                            else
-                            {
-                                <button class="admin-btn admin-btn-secondary admin-btn-small" disabled="@(workingProductId == product.Id)" @onclick="() => SetFeaturedAsync(product, !product.Featured)">@(product.Featured ? "Unfeature" : "Feature")</button>
-                                <button class="admin-btn admin-btn-danger admin-btn-small" disabled="@(workingProductId == product.Id)" @onclick="() => SetArchivedAsync(product, true)">Archive</button>
-                            }
-                        </div></td>
+                        <td>@if (product.IsArchived) { <button class="admin-btn admin-btn-small" disabled="@(workingProductId == product.Id)" @onclick="() => SetArchivedAsync(product, false)">Restore</button> } else { <button class="admin-btn admin-btn-danger admin-btn-small" disabled="@(workingProductId == product.Id)" @onclick="() => SetArchivedAsync(product, true)">Archive</button> }</td>
                     </tr>
                 }
             </tbody>
@@ -56,7 +46,7 @@
     {
         <div class="admin-empty">No product listings match these filters.</div>
     }
-    <p class="admin-form-note">Creating and editing listings require API endpoints that are not currently exposed to this client.</p>
+    <p class="admin-form-note">Product details are read-only here. This page only archives or restores listings.</p>
 </section>
 
 @code {
@@ -75,15 +65,6 @@
         (string.IsNullOrWhiteSpace(selectedCategory) || product.Category.Equals(selectedCategory, StringComparison.OrdinalIgnoreCase)) &&
         (stockFilter == "All" || (stockFilter == "Low" ? product.Stock <= 5 : product.Stock > 5)));
 
-    private async Task SetFeaturedAsync(AdminProductItem product, bool featured)
-    {
-        workingProductId = product.Id;
-        var result = await Api.SetProductFeaturedAsync(product.Id, featured);
-        message = result.Message;
-        hasError = !result.Success;
-        workingProductId = null;
-    }
-
     private async Task SetArchivedAsync(AdminProductItem product, bool archived)
     {
         workingProductId = product.Id;
@@ -91,5 +72,8 @@
         message = result.Message;
         hasError = !result.Success;
         workingProductId = null;
+
+        if (result.Success && archived)
+            Navigation.NavigateTo("/admin/archive");
     }
 }

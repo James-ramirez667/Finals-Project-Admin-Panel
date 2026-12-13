@@ -1,12 +1,13 @@
 @page "/admin/users"
 @layout AdminLayout
 @inject AdminApiService Api
+@inject NavigationManager Navigation
 
 <PageTitle>User accounts | FairField Admin</PageTitle>
 
 <header class="page-heading">
     <div><span class="page-kicker">Account management</span><h1>User accounts</h1><p>Review user records and archive or restore accounts through the API.</p></div>
-    <button class="admin-btn admin-btn-secondary" @onclick="Api.LoadAllAsync" disabled="@Api.IsLoading">@(Api.IsLoading ? "Refreshing..." : "Refresh")</button>
+    <div class="actions"><a class="admin-btn admin-btn-secondary" href="/admin/archive">View archive</a><button class="admin-btn admin-btn-secondary" @onclick="Api.LoadAllAsync" disabled="@Api.IsLoading">@(Api.IsLoading ? "Refreshing..." : "Refresh")</button></div>
 </header>
 @if (!string.IsNullOrWhiteSpace(message))
 {
@@ -69,5 +70,8 @@
         message = result.Message;
         hasError = !result.Success;
         workingUserId = null;
+
+        if (result.Success && archived)
+            Navigation.NavigateTo("/admin/archive");
     }
 }

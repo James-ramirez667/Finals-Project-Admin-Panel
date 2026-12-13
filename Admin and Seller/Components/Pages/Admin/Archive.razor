@@ -1,0 +1,126 @@
+@page "/admin/archive"
+@layout AdminLayout
+@inject AdminApiService Api
+
+<PageTitle>Archive | FairField Admin</PageTitle>
+
+<header class="page-heading">
+    <div><span class="page-kicker">Records management</span><h1>Archive</h1><p>Find archived marketplace content by category and restore records when they should be active again.</p></div>
+    <button class="admin-btn admin-btn-secondary" @onclick="Api.LoadAllAsync" disabled="@Api.IsLoading">@(Api.IsLoading ? "Refreshing..." : "Refresh")</button>
+</header>
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="admin-message @(hasError ? "admin-message-error" : string.Empty)" role="@(hasError ? "alert" : "status")">@message</div>
+}
+
+<div class="archive-categories" role="tablist" aria-label="Archived record categories">
+    <button class="archive-category @(selectedCategory == ArchiveCategory.Products ? "active" : string.Empty)" type="button" role="tab" aria-selected="@(selectedCategory == ArchiveCategory.Products)" @onclick="() => selectedCategory = ArchiveCategory.Products">
+        <span><strong>Product listings</strong><small>Archived items from the marketplace</small></span>
+        <span class="archive-category-count">@Api.Products.Count(product => product.IsArchived)</span>
+    </button>
+    <button class="archive-category @(selectedCategory == ArchiveCategory.Users ? "active" : string.Empty)" type="button" role="tab" aria-selected="@(selectedCategory == ArchiveCategory.Users)" @onclick="() => selectedCategory = ArchiveCategory.Users">
+        <span><strong>User accounts</strong><small>Archived marketplace accounts</small></span>
+        <span class="archive-category-count">@Api.Users.Count(user => user.IsArchived)</span>
+    </button>
+</div>
+
+<section class="panel" role="tabpanel">
+    <div class="panel-heading">
+        <div>
+            <h2>@(selectedCategory == ArchiveCategory.Products ? "Archived product listings" : "Archived user accounts")</h2>
+            <p>@(selectedCategory == ArchiveCategory.Products ? Api.Products.Count(product => product.IsArchived) : Api.Users.Count(user => user.IsArchived)) archived records</p>
+        </div>
+    </div>
+    <div class="admin-toolbar">
+        <div class="admin-search"><input class="admin-input" @bind="search" placeholder="@(selectedCategory == ArchiveCategory.Products ? "Search products or sellers" : "Search users or email")" aria-label="Search archived records" /></div>
+    </div>
+    @if (Api.IsLoading)
+    {
+        <div class="admin-empty">Loading archived records...</div>
+    }
+    else if (selectedCategory == ArchiveCategory.Products && FilteredProducts.Any())
+    {
+        <div class="admin-table-wrap"><table class="admin-table">
+            <thead><tr><th>Product</th><th>Seller</th><th>Category</th><th>Price</th><th>Stock</th><th>Action</th></tr></thead>
+            <tbody>
+                @foreach (var product in FilteredProducts)
+                {
+                    <tr @key="product.Id">
+                        <td><span class="cell-title">@product.Name</span><span class="cell-detail">#@product.Id</span></td>
+                        <td><span class="cell-title">@product.Seller</span><span class="cell-detail">@product.Location</span></td>
+                        <td>@product.Category</td>
+                        <td>₱@product.Price.ToString("N2") / @product.Unit</td>
+                        <td>@product.Stock</td>
+                        <td><button class="admin-btn admin-btn-small" disabled="@(workingRecordId == product.Id)" @onclick="() => SetProductArchivedAsync(product)">Restore</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
+    else if (selectedCategory == ArchiveCategory.Users && FilteredUsers.Any())
+    {
+        <div class="admin-table-wrap"><table class="admin-table">
+            <thead><tr><th>User</th><th>Email</th><th>Phone</th><th>Role</th><th>Municipality</th><th>Created</th><th>Action</th></tr></thead>
+            <tbody>
+                @foreach (var user in FilteredUsers)
+                {
+                    <tr @key="user.Id">
+                        <td><span class="cell-title">@DisplayName(user)</span><span class="cell-detail">@user.Username</span></td>
+                        <td>@user.Email</td>
+                        <td>@user.MobileNumber</td>
+                        <td>@user.Role</td>
+                        <td>@user.Municipality</td>
+                        <td>@(user.CreatedAt == default ? "—" : user.CreatedAt.ToLocalTime().ToString("d"))</td>
+                        <td><button class="admin-btn admin-btn-small" disabled="@(workingRecordId == user.Id)" @onclick="() => SetUserArchivedAsync(user)">Restore</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
+    else
+    {
+        <div class="admin-empty">@(string.IsNullOrWhiteSpace(search) ? "No archived records in this category." : "No archived records match your search.")</div>
+    }
+</section>
+
+@code {
+    private enum ArchiveCategory
+    {
+        Products,
+        Users
+    }
+
+    private ArchiveCategory selectedCategory = ArchiveCategory.Products;
+    private string search = string.Empty;
+    private string message = string.Empty;
+    private bool hasError;
+    private int? workingRecordId;
+
+    private IEnumerable<AdminProductItem> FilteredProducts => Api.Products.Where(product =>
+        product.IsArchived &&
+        (string.IsNullOrWhiteSpace(search) || product.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || product.Seller.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    private IEnumerable<AdminUserItem> FilteredUsers => Api.Users.Where(user =>
+        user.IsArchived &&
+        (string.IsNullOrWhiteSpace(search) || DisplayName(user).Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || user.Username.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || user.Email.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    private static string DisplayName(AdminUserItem user) => string.IsNullOrWhiteSpace(user.FullName) ? user.Username : user.FullName;
+
+    private async Task SetProductArchivedAsync(AdminProductItem product)
+    {
+        workingRecordId = product.Id;
+        var result = await Api.SetProductArchivedAsync(product.Id, false);
+        message = result.Message;
+        hasError = !result.Success;
+        workingRecordId = null;
+    }
+
+    private async Task SetUserArchivedAsync(AdminUserItem user)
+    {
+        workingRecordId = user.Id;
+        var result = await Api.SetUserArchivedAsync(user.Id, false);
+        message = result.Message;
+        hasError = !result.Success;
+        workingRecordId = null;
+    }
+}
