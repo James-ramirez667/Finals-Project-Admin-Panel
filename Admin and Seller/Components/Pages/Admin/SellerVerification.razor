@@ -77,33 +77,90 @@
                             <span class="verification-label">Geographic address</span>
                             <span>@item.GeographicAddress</span>
                         </div>
+
                         <div>
                             <span class="verification-label">Government ID (@item.GovernmentIdType)</span>
                             @if (!string.IsNullOrWhiteSpace(item.GovernmentIdFilePath))
                             {
-                                <a class="verification-document" href="@Api.GetDocumentUrl(item.GovernmentIdFilePath)" target="_blank">
-                                    View Government ID ↗
-                                </a>
+                                var govUrl = Api.GetDocumentUrl(item.GovernmentIdFilePath);
+                                @if (IsImageFile(item.GovernmentIdFilePath))
+                                {
+                                    <div style="margin-top: 0.45rem;">
+                                        <a href="@govUrl" target="_blank" title="Click to open full size">
+                                            <img src="@govUrl"
+                                                 alt="Government ID for @item.FullName"
+                                                 style="display: block; width: 100%; max-width: 280px; max-height: 190px; object-fit: cover; border-radius: 10px; border: 1px solid #d6d2c4; background: #faf8f2;" />
+                                        </a>
+                                        <a class="verification-document" href="@govUrl" target="_blank" style="display: inline-block; margin-top: 0.4rem;">
+                                            Open full image ↗
+                                        </a>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <a class="verification-document" href="@govUrl" target="_blank">
+                                        Open Government ID PDF ↗
+                                    </a>
+                                }
                             }
                             else
                             {
                                 <span>Not provided</span>
                             }
                         </div>
+
                         <div>
                             <span class="verification-label">Agricultural verification</span>
                             @if (!string.IsNullOrWhiteSpace(item.RsbsaFilePath))
                             {
-                                <a class="verification-document" href="@Api.GetDocumentUrl(item.RsbsaFilePath)" target="_blank">
-                                    View RSBSA Confirmation ↗
-                                </a>
+                                var rsbsaUrl = Api.GetDocumentUrl(item.RsbsaFilePath);
+                                <div style="margin-top: 0.45rem;">
+                                    <span style="display: block; font-size: 0.82rem; font-weight: 600; color: #4f5446; margin-bottom: 0.25rem;">RSBSA Confirmation</span>
+                                    @if (IsImageFile(item.RsbsaFilePath))
+                                    {
+                                        <a href="@rsbsaUrl" target="_blank" title="Click to open full size">
+                                            <img src="@rsbsaUrl"
+                                                 alt="RSBSA Confirmation for @item.FullName"
+                                                 style="display: block; width: 100%; max-width: 280px; max-height: 190px; object-fit: cover; border-radius: 10px; border: 1px solid #d6d2c4; background: #faf8f2;" />
+                                        </a>
+                                        <a class="verification-document" href="@rsbsaUrl" target="_blank" style="display: inline-block; margin-top: 0.4rem;">
+                                            Open full RSBSA image ↗
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <a class="verification-document" href="@rsbsaUrl" target="_blank">
+                                            Open RSBSA PDF ↗
+                                        </a>
+                                    }
+                                </div>
                             }
+
                             @if (!string.IsNullOrWhiteSpace(item.EndorsementFilePath))
                             {
-                                <a class="verification-document" href="@Api.GetDocumentUrl(item.EndorsementFilePath)" target="_blank">
-                                    View Agriculture Certification ↗
-                                </a>
+                                var endorsementUrl = Api.GetDocumentUrl(item.EndorsementFilePath);
+                                <div style="margin-top: 0.65rem;">
+                                    <span style="display: block; font-size: 0.82rem; font-weight: 600; color: #4f5446; margin-bottom: 0.25rem;">Agriculture Certification</span>
+                                    @if (IsImageFile(item.EndorsementFilePath))
+                                    {
+                                        <a href="@endorsementUrl" target="_blank" title="Click to open full size">
+                                            <img src="@endorsementUrl"
+                                                 alt="Agriculture Certification for @item.FullName"
+                                                 style="display: block; width: 100%; max-width: 280px; max-height: 190px; object-fit: cover; border-radius: 10px; border: 1px solid #d6d2c4; background: #faf8f2;" />
+                                        </a>
+                                        <a class="verification-document" href="@endorsementUrl" target="_blank" style="display: inline-block; margin-top: 0.4rem;">
+                                            Open full certification image ↗
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <a class="verification-document" href="@endorsementUrl" target="_blank">
+                                            Open Certification PDF ↗
+                                        </a>
+                                    }
+                                </div>
                             }
+
                             @if (string.IsNullOrWhiteSpace(item.RsbsaFilePath) && string.IsNullOrWhiteSpace(item.EndorsementFilePath))
                             {
                                 <span>No agricultural document attached</span>
@@ -200,6 +257,15 @@
         tab == "All"
             ? Api.SellerVerifications.Count
             : Api.SellerVerifications.Count(v => string.Equals(v.Status, tab, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsImageFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        return ext is ".jpg" or ".jpeg" or ".png" or ".webp" or ".gif";
+    }
 
     private static string GetStatusClass(string status) => status.ToLowerInvariant() switch
     {
